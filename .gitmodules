@@ -1,0 +1,3 @@
+[submodule "AgeSharpNetStandard"]
+	path = AgeSharpNetStandard
+	url = https://github.com/davidmatson/AgeSharpNetStandard.git

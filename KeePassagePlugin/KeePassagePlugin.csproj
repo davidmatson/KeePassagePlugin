@@ -1,16 +1,25 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFramework>net48</TargetFramework>
     <Product>KeePass Plugin</Product>
     <Company>David Matson</Company>
   </PropertyGroup>
 
   <ItemGroup>
+    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
+    <PackageReference Include="System.Memory" Version="4.5.5" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="Age">
+      <HintPath>..\AgeSharpNetStandard\Age\bin\Release\netstandard2.0\Age.dll</HintPath>
+    </Reference>
     <Reference Include="KeePass">
       <HintPath>..\..\..\..\..\..\Program Files\KeePass\KeePass.exe</HintPath>
       <Private>False</Private>
     </Reference>
+    <Reference Include="System.Windows.Forms" />
   </ItemGroup>
 
 </Project>
