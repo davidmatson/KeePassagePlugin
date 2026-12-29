@@ -8,49 +8,87 @@ using System.Windows.Forms;
 
 namespace KeePassagePlugin
 {
-    /// <summary>Somewhere to get age identities from when opening a database: an identity file.</summary>
+    enum IdentitySourceKind
+    {
+        File,
+        Plugin,
+    }
+
+    /// <summary>Somewhere to get age identities from when opening a database: a file, or a plugin by name.</summary>
     sealed class IdentitySource : IEquatable<IdentitySource>
     {
         const string filePrefix = "file:";
+        const string pluginPrefix = "plugin:";
 
-        /// <summary>The file path.</summary>
+        public IdentitySourceKind Kind { get; }
+
+        /// <summary>The file path, or the plugin name (the part after "age-plugin-").</summary>
         public string Value { get; }
 
-        IdentitySource(string value)
+        IdentitySource(IdentitySourceKind kind, string value)
         {
+            Kind = kind;
             Value = value;
         }
 
         public static IdentitySource FromFile(string path)
         {
-            return new IdentitySource(path);
+            return new IdentitySource(IdentitySourceKind.File, path);
         }
 
-        public IIdentity CreateIdentity(Form owner)
+        /// <exception cref="FormatException">The plugin name is invalid.</exception>
+        public static IdentitySource FromPlugin(string name)
         {
-            return new LazyIdentityFile(Value, owner);
+            PluginIdentity.FromPluginName(name); // Validates the name.
+            return new IdentitySource(IdentitySourceKind.Plugin, name);
+        }
+
+        public IIdentity CreateIdentity(PluginCallbacks callbacks, Form owner)
+        {
+            return Kind == IdentitySourceKind.Plugin
+                ? (IIdentity)PluginIdentity.FromPluginName(Value, callbacks)
+                : new LazyIdentityFile(Value, callbacks, owner);
         }
 
         public string Serialize()
         {
-            return filePrefix + Value;
+            return (Kind == IdentitySourceKind.Plugin ? pluginPrefix : filePrefix) + Value;
         }
 
         public static IdentitySource Deserialize(string text)
         {
-            return text.StartsWith(filePrefix) && text.Length > filePrefix.Length
-                ? FromFile(text.Substring(filePrefix.Length))
-                : null;
+            try
+            {
+                if (text.StartsWith(pluginPrefix))
+                {
+                    return FromPlugin(text.Substring(pluginPrefix.Length));
+                }
+
+                if (text.StartsWith(filePrefix) && text.Length > filePrefix.Length)
+                {
+                    return FromFile(text.Substring(filePrefix.Length));
+                }
+            }
+            catch (FormatException)
+            {
+            }
+
+            return null;
         }
 
         public override string ToString()
         {
-            return "Identity file: " + Value;
+            return Kind == IdentitySourceKind.Plugin
+                ? "Plugin: age-plugin-" + Value
+                : "Identity file: " + Value;
         }
 
         public bool Equals(IdentitySource other)
         {
-            return other != null && string.Equals(Value, other.Value, StringComparison.OrdinalIgnoreCase);
+            return other != null && Kind == other.Kind &&
+                string.Equals(Value, other.Value, Kind == IdentitySourceKind.File
+                    ? StringComparison.OrdinalIgnoreCase
+                    : StringComparison.Ordinal);
         }
 
         public override bool Equals(object obj)
@@ -60,7 +98,7 @@ namespace KeePassagePlugin
 
         public override int GetHashCode()
         {
-            return StringComparer.OrdinalIgnoreCase.GetHashCode(Value);
+            return Kind.GetHashCode() ^ StringComparer.OrdinalIgnoreCase.GetHashCode(Value);
         }
     }
 

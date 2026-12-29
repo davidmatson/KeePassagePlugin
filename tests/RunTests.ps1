@@ -40,6 +40,7 @@ $hiddenRun = "$PSScriptRoot\HiddenRun\bin\Release\net48\HiddenRun.exe"
 $dialogTests = "$PSScriptRoot\DialogTests\bin\Release\net48\DialogTests.exe"
 $root = Join-Path ([IO.Path]::GetTempPath()) ('KeePassageTests-' + [Guid]::NewGuid())
 $null = New-Item -ItemType Directory $root
+$oldPath = $env:PATH
 
 # Starts a program for the test in $folder, hidden, with what it writes going to files there.
 function Start-Hidden([string]$Program, [string[]]$Arguments) {
@@ -86,6 +87,11 @@ function Start-RecoveryTest {
 $passed = $false
 
 try {
+    # The stand-in plugin comes first in the PATH, so that no real one is started.
+    $null = New-Item -ItemType Directory "$root\path"
+    Copy-Item "$PSScriptRoot\FakePlugin\bin\Release\net48\age-plugin-kptest.exe" "$root\path"
+    $env:PATH = "$root\path;$oldPath"
+
     $dialogGroups = & $dialogTests list
     $tests = @(
         # The slowest first, so that none is left running alone at the end.
@@ -143,6 +149,7 @@ try {
     $passed = $failed -eq 0
 }
 finally {
+    $env:PATH = $oldPath
     Remove-Item Env:\SAVETESTS_* -ErrorAction SilentlyContinue
 
     if ($passed) { Remove-Item -Recurse -Force $root }

@@ -10,7 +10,7 @@ using System.Windows.Forms;
 
 namespace KeePassagePlugin.Forms
 {
-    /// <summary>Asks which age identity files to use to open a database.</summary>
+    /// <summary>Asks which age identities (identity files or plugins) to use to open a database.</summary>
     sealed class IdentitiesPromptForm : Form
     {
         readonly IKeyPromptFormResultProvider resultProvider;
@@ -40,7 +40,7 @@ namespace KeePassagePlugin.Forms
 
             Label label = new Label
             {
-                Text = "Identity files to try, in order:",
+                Text = "Identities to try, in order (identity files, or plugins by name):",
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 6),
             };
@@ -56,6 +56,7 @@ namespace KeePassagePlugin.Forms
             }
 
             Button addFileButton = CreateSideButton("Add Identity &File...", AddFile);
+            Button addPluginButton = CreateSideButton("Add &Plugin...", AddPlugin);
             removeButton = CreateSideButton("&Remove", Remove);
             moveUpButton = CreateSideButton("Move &Up", () => MoveSelected(-1));
             moveDownButton = CreateSideButton("Move &Down", () => MoveSelected(1));
@@ -68,7 +69,7 @@ namespace KeePassagePlugin.Forms
                 Margin = new Padding(6, 0, 0, 0),
             };
             sideButtons.Controls.AddRange(new Control[]
-                { addFileButton, removeButton, moveUpButton, moveDownButton });
+                { addFileButton, addPluginButton, removeButton, moveUpButton, moveDownButton });
 
             Button okButton = new Button { Text = "OK", DialogResult = DialogResult.OK };
             okButton.Click += OkButton_Click;
@@ -164,6 +165,50 @@ namespace KeePassagePlugin.Forms
             }
         }
 
+        void AddPlugin()
+        {
+            IdentitySource source = AskForPlugin(this);
+
+            if (source != null)
+            {
+                AddSource(source);
+            }
+        }
+
+        /// <summary>
+        /// Asks for the name of a plugin to use by name (like age -j NAME). Returns null if the user cancels or
+        /// enters an invalid name (after saying so).
+        /// </summary>
+        internal static IdentitySource AskForPlugin(IWin32Window owner)
+        {
+            string name = TextInputForm.Ask(owner, "Add Plugin",
+                "Plugin name (the part after age-plugin-), for plugins that work with age -j NAME. " +
+                "For a YubiKey, add the identity file from age-plugin-yubikey --identity instead.");
+
+            if (name == null)
+            {
+                return null;
+            }
+
+            // The library runs a plugin by the lowercase form of its name.
+            name = name.Trim().ToLowerInvariant();
+
+            if (name.StartsWith("age-plugin-", StringComparison.OrdinalIgnoreCase))
+            {
+                name = name.Substring("age-plugin-".Length);
+            }
+
+            try
+            {
+                return IdentitySource.FromPlugin(name);
+            }
+            catch (FormatException)
+            {
+                MessageService.ShowWarning("Plugin names may only contain letters, digits, and the characters + - . _");
+                return null;
+            }
+        }
+
         void Remove()
         {
             int index = sourcesListBox.SelectedIndex;
@@ -199,50 +244,54 @@ namespace KeePassagePlugin.Forms
         {
             if (sourcesListBox.Items.Count == 0)
             {
-                MessageService.ShowWarning("Add at least one identity file.");
+                MessageService.ShowWarning("Add at least one identity file or plugin.");
                 DialogResult = DialogResult.None;
                 return;
             }
 
-            var errors = new List<string>();
-            IIdentity[] identities = Sources
-                .Select(source => new FailureTolerantIdentity(source.CreateIdentity(this), source.ToString(), errors))
-                .ToArray();
-            Cursor = Cursors.WaitCursor;
-
-            try
+            using (PluginCallbacks callbacks = new PluginCallbacks(this))
             {
-                result = resultProvider.Create(identities);
-            }
-            catch (NoIdentityMatchException)
-            {
-                string message = "None of these identities can decrypt this database's key.";
+                var errors = new List<string>();
+                IIdentity[] identities = Sources
+                    .Select(source => new FailureTolerantIdentity(source.CreateIdentity(callbacks, this),
+                        source.ToString(), errors, callbacks))
+                    .ToArray();
+                Cursor = Cursors.WaitCursor;
 
-                if (errors.Count > 0)
+                try
                 {
-                    message += MessageService.NewParagraph + "Problems:" + MessageService.NewLine +
-                        string.Join(MessageService.NewLine, errors);
+                    result = callbacks.Run(() => resultProvider.Create(identities));
                 }
-
-                MessageService.ShowWarning(message);
-                DialogResult = DialogResult.None;
-            }
-            catch (OperationCanceledException)
-            {
-                DialogResult = DialogResult.None;
-            }
-            catch (Exception exception)
-            {
-                MessageService.ShowWarning(exception.Message);
-                DialogResult = DialogResult.None;
-            }
-            finally
-            {
-                Cursor = Cursors.Default;
-
-                foreach (IIdentity identity in identities)
+                catch (NoIdentityMatchException)
                 {
-                    identity.Dispose();
+                    string message = "None of these identities can decrypt this database's key.";
+
+                    if (errors.Count > 0)
+                    {
+                        message += MessageService.NewParagraph + "Problems:" + MessageService.NewLine +
+                            string.Join(MessageService.NewLine, errors);
+                    }
+
+                    MessageService.ShowWarning(message);
+                    DialogResult = DialogResult.None;
+                }
+                catch (OperationCanceledException)
+                {
+                    DialogResult = DialogResult.None;
+                }
+                catch (Exception exception)
+                {
+                    MessageService.ShowWarning(exception.Message);
+                    DialogResult = DialogResult.None;
+                }
+                finally
+                {
+                    Cursor = Cursors.Default;
+
+                    foreach (IIdentity identity in identities)
+                    {
+                        identity.Dispose();
+                    }
                 }
             }
         }

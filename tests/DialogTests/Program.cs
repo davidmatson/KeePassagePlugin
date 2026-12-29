@@ -16,8 +16,20 @@ namespace DialogTests
         {
             ["open-ssh"] = OpeningTests.SshKeys,
             ["open-files"] = OpeningTests.IdentityFiles,
+            ["open-plugins"] = OpeningTests.Plugins,
+            ["open-plugin-once"] = OpeningTests.PluginRunsOnce,
+            ["open-waiting"] = OpeningTests.Waiting,
+            ["open-busy"] = OpeningTests.BusyDialog,
+            ["open-message"] = OpeningTests.PluginMessage,
+            ["cancel-open"] = CancellingTests.Opening,
+            ["cancel-again"] = CancellingTests.OpeningAgain,
+            ["cancel-unread"] = CancellingTests.PluginThatDoesNotRead,
+            ["cancel-keys"] = CancellingTests.Keyboard,
+            ["cancel-create"] = CancellingTests.Creating,
+            ["cancel-pin"] = CancellingTests.AfterPin,
             ["create"] = CreatingTests.Recipients,
-            ["create-order"] = CreatingTests.Order,
+            ["create-plugin-file"] = CreatingTests.PluginFiles,
+            ["create-plugin"] = CreatingTests.Plugins,
             ["passphrase"] = PassphraseTests.Creating,
             ["passphrase-refused"] = PassphraseTests.Refused,
             ["title"] = PassphraseTests.Title,
@@ -41,6 +53,7 @@ namespace DialogTests
                 try
                 {
                     TestFiles.Folder = folder;
+                    Environment.SetEnvironmentVariable("KPTEST_LOG", TestFiles.PluginLogPath);
                     KeePass.Program.Config.Security.MasterPassword.MinimumLength = 0;
                     Native.SetProcessDPIAware();
                     Application.EnableVisualStyles();

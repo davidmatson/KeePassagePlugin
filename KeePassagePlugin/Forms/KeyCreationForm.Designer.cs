@@ -49,6 +49,7 @@ namespace KeePassagePlugin.Forms
             this.passphraseRadioButton = new System.Windows.Forms.RadioButton();
             this.passphraseGroupBox = new System.Windows.Forms.GroupBox();
             this.addRecipientsFileButton = new System.Windows.Forms.Button();
+            this.addPluginButton = new System.Windows.Forms.Button();
             this.moveUpButton = new System.Windows.Forms.Button();
             this.moveDownButton = new System.Windows.Forms.Button();
             this.recipientsGroupBox.SuspendLayout();
@@ -166,6 +167,7 @@ namespace KeePassagePlugin.Forms
             this.recipientsGroupBox.Controls.Add(this.addRecipientButton);
             this.recipientsGroupBox.Controls.Add(this.addRecipientsFileButton);
             this.recipientsGroupBox.Controls.Add(this.addIdentityFileButton);
+            this.recipientsGroupBox.Controls.Add(this.addPluginButton);
             this.recipientsGroupBox.Controls.Add(this.removeRecipientButton);
             this.recipientsGroupBox.Controls.Add(this.moveUpButton);
             this.recipientsGroupBox.Controls.Add(this.moveDownButton);
@@ -215,13 +217,23 @@ namespace KeePassagePlugin.Forms
             this.addIdentityFileButton.UseVisualStyleBackColor = true;
             this.addIdentityFileButton.Click += new System.EventHandler(this.addIdentityFileButton_Click);
             //
+            // addPluginButton
+            //
+            this.addPluginButton.Location = new System.Drawing.Point(464, 121);
+            this.addPluginButton.Name = "addPluginButton";
+            this.addPluginButton.Size = new System.Drawing.Size(100, 23);
+            this.addPluginButton.TabIndex = 4;
+            this.addPluginButton.Text = "Add Plu&gin...";
+            this.addPluginButton.UseVisualStyleBackColor = true;
+            this.addPluginButton.Click += new System.EventHandler(this.addPluginButton_Click);
+            //
             // removeRecipientButton
             //
             this.removeRecipientButton.Enabled = false;
             this.removeRecipientButton.Location = new System.Drawing.Point(692, 19);
             this.removeRecipientButton.Name = "removeRecipientButton";
             this.removeRecipientButton.Size = new System.Drawing.Size(75, 23);
-            this.removeRecipientButton.TabIndex = 4;
+            this.removeRecipientButton.TabIndex = 5;
             this.removeRecipientButton.Text = "R&emove";
             this.removeRecipientButton.UseVisualStyleBackColor = true;
             this.removeRecipientButton.Click += new System.EventHandler(this.removeRecipientButton_Click);
@@ -232,7 +244,7 @@ namespace KeePassagePlugin.Forms
             this.moveUpButton.Location = new System.Drawing.Point(692, 48);
             this.moveUpButton.Name = "moveUpButton";
             this.moveUpButton.Size = new System.Drawing.Size(75, 23);
-            this.moveUpButton.TabIndex = 5;
+            this.moveUpButton.TabIndex = 6;
             this.moveUpButton.Text = "Move &Up";
             this.moveUpButton.UseVisualStyleBackColor = true;
             this.moveUpButton.Click += new System.EventHandler(this.moveUpButton_Click);
@@ -243,7 +255,7 @@ namespace KeePassagePlugin.Forms
             this.moveDownButton.Location = new System.Drawing.Point(692, 77);
             this.moveDownButton.Name = "moveDownButton";
             this.moveDownButton.Size = new System.Drawing.Size(75, 23);
-            this.moveDownButton.TabIndex = 6;
+            this.moveDownButton.TabIndex = 7;
             this.moveDownButton.Text = "Move &Down";
             this.moveDownButton.UseVisualStyleBackColor = true;
             this.moveDownButton.Click += new System.EventHandler(this.moveDownButton_Click);
@@ -329,6 +341,7 @@ namespace KeePassagePlugin.Forms
         private System.Windows.Forms.Button addIdentityFileButton;
         private System.Windows.Forms.ListBox recipientsListBox;
         private System.Windows.Forms.Button addRecipientsFileButton;
+        private System.Windows.Forms.Button addPluginButton;
         private System.Windows.Forms.Button moveUpButton;
         private System.Windows.Forms.Button moveDownButton;
     }

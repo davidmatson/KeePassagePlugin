@@ -38,6 +38,8 @@ namespace DialogTests
 
         public static string Folder { get; set; }
 
+        public static string PluginLogPath => Path.Combine(Folder, "plugin.log");
+
         /// <summary>Returns the full path of a test file, made if it is one of those above.</summary>
         public static string PathOf(string name)
         {
@@ -72,6 +74,15 @@ namespace DialogTests
             }
         }
 
+        /// <summary>Returns the identity that names a plugin and says nothing else.</summary>
+        public static string PluginIdentityText(string plugin)
+        {
+            return PluginIdentity.FromPluginName(plugin).ToSecretString();
+        }
+
+        /// <summary>A recipient that is encrypted to with <see cref="FakePlugin"/>, which its identity opens.</summary>
+        public const string KpTestRecipient = "age1kptest1ppppppppe0002e";
+
         /// <summary>Encrypts text as age -p does.</summary>
         public static byte[] Protect(string text, string passphrase = FilePassphrase)
         {
@@ -95,11 +106,15 @@ namespace DialogTests
             }
         }
 
-        /// <summary>Makes a master key encrypted to the identities in test files.</summary>
+        /// <summary>
+        /// Makes a master key encrypted to the identities in test files. The name "kptest" is for that plugin.
+        /// </summary>
         public static KeyCreationFormResult NewKey(params string[] identityFiles)
         {
             return new KeyCreationFormResultProvider().Create(identityFiles
-                .Select(name => Recipients.ParseOne(RecipientOf(name)))
+                .Select(name => name == "kptest"
+                    ? PluginIdentity.FromPluginName(name).Recipient
+                    : Recipients.ParseOne(RecipientOf(name)))
                 .ToArray());
         }
 

@@ -44,7 +44,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests\RunTests.ps1
 
 This builds the plugin and runs all of its tests, on hidden desktops and in a temporary folder:
 
-- [DialogTests](../tests/DialogTests) drives the plugin's dialogs.
+- [DialogTests](../tests/DialogTests) drives the plugin's dialogs, with a stand-in for age plugins
+  ([FakePlugin](../tests/FakePlugin)).
 - [SaveTests](../tests/SaveTests) is a KeePass plugin that tests this one in a real KeePass: that each database keeps
   the right `key.age` when its master key is changed, and when it is saved, synchronized, imported into or exported.
 - [RecoveryTest.ps1](../tests/RecoveryTest.ps1) opens databases with age instead of the plugin. It is skipped if age

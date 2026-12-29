@@ -22,7 +22,8 @@ namespace DialogTests
         static bool isBusy;
 
         /// <summary>
-        /// What the user saw since <see cref="Expect"/>, in order: "PROMPT ...", and "BOX ..." for a message box.
+        /// What the user saw since <see cref="Expect"/>, in order: "PROMPT ...", "BOX ..." for a message box, and
+        /// "MESSAGE ..." for the window that shows what a plugin is waiting for.
         /// </summary>
         public static IReadOnlyList<string> Seen => seen;
 
@@ -37,6 +38,9 @@ namespace DialogTests
 
         /// <summary>Called before a prompt is answered.</summary>
         public static Action<Form> BeforeAnswer { get; set; }
+
+        /// <summary>Called again and again while a plugin's message is shown.</summary>
+        public static Action<Form> WhileMessage { get; set; }
 
         public static void Start()
         {
@@ -70,11 +74,14 @@ namespace DialogTests
             Shown = null;
             BeforeOk = null;
             BeforeAnswer = null;
+            WhileMessage = null;
 
             foreach (string answer in promptAnswers)
             {
                 answers.Enqueue(answer);
             }
+
+            FakePlugin.Reset();
         }
 
         /// <summary>Returns whether the user saw exactly these, given parts of their texts.</summary>
@@ -105,6 +112,10 @@ namespace DialogTests
                         AnswerPrompt(form);
                         return;
                     }
+                }
+                else if (form.Text == "age plugin")
+                {
+                    NoteMessage(form);
                 }
                 else if (!isBusy && !Application.OpenForms.OfType<TextInputForm>().Any() &&
                     !Native.FindMessageBoxes().Any())
@@ -163,9 +174,21 @@ namespace DialogTests
             ClickButton(form, answer != null ? DialogResult.OK : DialogResult.Cancel);
         }
 
+        static void NoteMessage(Form form)
+        {
+            string text = "MESSAGE " + Find<Label>(form).First().Text;
+
+            if (seen.LastOrDefault() != text)
+            {
+                seen.Add(text);
+            }
+
+            WhileMessage?.Invoke(form);
+        }
+
         static void UsePluginDialog(Form form)
         {
-            // Clicking OK only returns once the prompts are answered, and this is called again meanwhile.
+            // Clicking OK only returns once the plugin is done, and this is called again meanwhile.
             isBusy = true;
 
             try
@@ -200,8 +223,14 @@ namespace DialogTests
 
     static class Native
     {
+        const int keyDown = 0x0100;
+        const int keyUp = 0x0101;
+        const int leftButtonDown = 0x0201;
+        const int leftButtonUp = 0x0202;
         const int setText = 0x000C;
         const int command = 0x0111;
+        const int systemCommand = 0x0112;
+        const int closeCommand = 0xF060;
 
         delegate bool WindowCallback(IntPtr window, IntPtr parameter);
 
@@ -261,6 +290,27 @@ namespace DialogTests
             DialogResult button = buttons.FirstOrDefault(b => GetDlgItem(dialog, (int)b) != IntPtr.Zero);
             PostMessage(dialog, command, (IntPtr)(int)(button == DialogResult.None ? DialogResult.Cancel : button),
                 IntPtr.Zero);
+        }
+
+        /// <summary>Clicks with the mouse, which unlike PerformClick also moves the focus.</summary>
+        public static void Click(Control control)
+        {
+            IntPtr position = (IntPtr)0x00050005;
+            PostMessage(control.Handle, leftButtonDown, (IntPtr)1, position);
+            PostMessage(control.Handle, leftButtonUp, IntPtr.Zero, position);
+        }
+
+        public static void Press(Form form, Keys key)
+        {
+            IntPtr window = form.ActiveControl?.Handle ?? form.Handle;
+            PostMessage(window, keyDown, (IntPtr)(int)key, IntPtr.Zero);
+            PostMessage(window, keyUp, (IntPtr)(int)key, IntPtr.Zero);
+        }
+
+        /// <summary>Closes a window as Alt+F4 does.</summary>
+        public static void Close(Form form)
+        {
+            PostMessage(form.Handle, systemCommand, (IntPtr)closeCommand, IntPtr.Zero);
         }
 
         /// <summary>Has this process's windows scaled by Windows Forms, as KeePass's are, not by Windows.</summary>

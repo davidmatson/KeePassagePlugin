@@ -43,10 +43,10 @@ namespace DialogTests
 
         public static void Fit()
         {
-            KeyCreationFormResult key = NewKey("x.txt");
+            KeyCreationFormResult key = NewKey("kptest");
             Expect(0);
             Shown = form => CheckFit("opening with identities", form);
-            Opens(key, FromFile("x.txt"));
+            Opens(key, KpTest);
 
             Expect(0);
             Shown = form => CheckFit("opening with a passphrase", form);
@@ -62,7 +62,19 @@ namespace DialogTests
                 TextInputForm.Ask(null, "Title", "Prompt", multiline);
             }
 
-            Check("all of these windows were seen", windows == 5);
+            bool wasChecked = false;
+            Expect(1);
+            FakePlugin.Mode = "msg-slow";
+            WhileMessage = form =>
+            {
+                if (!wasChecked)
+                {
+                    wasChecked = true;
+                    CheckFit("a plugin's message", form);
+                }
+            };
+            Opens(key, KpTest);
+            Check("all of these windows were seen", windows == 6);
         }
     }
 }

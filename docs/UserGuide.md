@@ -2,6 +2,7 @@
 
 - [Creating a key](#creating-a-key)
 - [Opening a database](#opening-a-database)
+- [Using a YubiKey](#using-a-yubikey)
 - [Backups](#backups)
 - [Opening a database without the plugin](#opening-a-database-without-the-plugin)
 - [Security notes](#security-notes)
@@ -13,15 +14,20 @@ file/provider" and choose `age`. It can't be combined with a master password, a 
 plugin then asks for one of:
 
 - **Recipients**. Any one of them will be able to open the database.
-  - *Add Recipients*: paste one or more, one per line: `age1...` or `age1pq1...` keys, or SSH public keys
-    (`ssh-ed25519` or `ssh-rsa`).
+  - *Add Recipients*: paste one or more, one per line: `age1...`, `age1pq1...`, `age1tag1...` or `age1tagpq1...` keys,
+    recipients of a plugin (such as `age1yubikey1...`), or SSH public keys (`ssh-ed25519` or `ssh-rsa`).
   - *Add Recipients File*: a file of the same, such as an SSH `.pub` file. Lines that start with `#` are ignored.
   - *Add Recipients from Identity File*: an age identity file, which may be protected with a passphrase, or an SSH
-    private key. Only its public keys are used.
+    private key. Only its public keys are used. A plugin's recipients can't be worked out from its identities, so they
+    are read from the `# Recipient: age1...` comments that `age-plugin-yubikey`, for one, writes beside them. If there
+    are none, the plugin asks for the recipients.
+  - *Add Plugin*: a plugin by its name, like `age -j NAME`, for plugins that work without an identity or a recipient.
 - **A passphrase**, on its own: age can't combine one with recipients. KeePass's own rules for master passwords apply.
 
 The order of the recipients is the order their identities are tried in when opening the database, so put the most
 convenient first.
+
+age plugins must be on the `PATH`.
 
 A changed master key takes effect when the database is saved.
 
@@ -31,21 +37,46 @@ Choose `age` as the "Key file/provider" again. A database with a passphrase asks
 the identities to try:
 
 - *Add Identity File*: an age identity file or an SSH private key. Either may be protected with a passphrase.
+- *Add Plugin*: a plugin by its name, like `age -j NAME`.
 
 They are tried in order until one works, so put the most convenient first. One that fails, such as a file on a drive
 that isn't there, is skipped, and you see why only if none of them work. An identity file's passphrase is asked for only
-if its turn comes, and an SSH key's only if the database is also encrypted to that key. Cancelling a prompt goes back to
-the list.
+if its turn comes, and an SSH key's only if the database is also encrypted to that key. Cancelling a prompt, or a plugin
+that is waiting for you, goes back to the list.
 
-The list is remembered for next time, unless KeePass's option "Remember key sources" is off. The identity files used to
-create a key are remembered too, but pasted recipients and recipients files say nothing about where their identities
-are, so add those the first time you open the database.
+The list is remembered for next time, unless KeePass's option "Remember key sources" is off. The identity files and
+plugins used to create a key are remembered too, but pasted recipients and recipients files say nothing about where
+their identities are, so add those the first time you open the database.
+
+## Using a YubiKey
+
+This needs [age-plugin-yubikey](https://github.com/str4d/age-plugin-yubikey) on the `PATH`.
+
+1. If the YubiKey has no age key yet, make one with `age-plugin-yubikey --generate`.
+2. Save its identity file. In PowerShell:
+
+   ```powershell
+   age-plugin-yubikey --identity | Set-Content -Encoding ascii yubikey.txt
+   ```
+
+   Don't use `>` in Windows PowerShell: it writes UTF-16, which the plugin can't read as an identity file. The file
+   isn't secret: it only says which key on which YubiKey to use. If you make the file yourself, put the recipient in it
+   as a comment, `# Recipient: age1yubikey1...`, above the identity. This plugin also accepts it without the
+   `# Recipient:` if the file isn't protected with a passphrase, but age doesn't.
+3. When creating the key, choose *Add Recipients from Identity File* and that file. When opening the database, it is
+   already in the list; on another computer, add it with *Add Identity File*. Don't use *Add Plugin* for a YubiKey.
+
+If the YubiKey isn't plugged in, the plugin asks for it. Choose No to skip it and go on to the next identity in the
+list.
+
+age-plugin-yubikey 0.6.0 makes keys with `age1tagpq1...` recipients by default. Encrypting to one doesn't need the
+YubiKey or its plugin. Opening the database needs both.
 
 ## Backups
 
 If the database has one recipient and you lose its key, nobody can open the database. **Add a second recipient when you
-create the key**, such as an age identity file made with `age-keygen` and kept somewhere safe and offline. Check that it
-opens the database by itself.
+create the key**, such as a second YubiKey, or an age identity file made with `age-keygen` and kept somewhere safe and
+offline. Check that it opens the database by itself.
 
 To add or remove a recipient later, use File > Change Master Key. The list there starts empty, so add every recipient
 you want, not only the new one. Older copies of the database can still be opened with the older recipients' keys.
@@ -91,7 +122,7 @@ master key.
 This was tested with KeePass 2.61 and age 1.4.0, with X25519, post-quantum, SSH Ed25519 and SSH RSA keys, either of two
 recipients, and a passphrase (given to age through age-plugin-batchpass rather than typed).
 [RecoveryTest.ps1](../tests/RecoveryTest.ps1) repeats it.
-It was also tested by hand with KeePassXC.
+It was also tested by hand with a YubiKey, and with KeePassXC.
 
 ## Security notes
 
@@ -102,5 +133,5 @@ It was also tested by hand with KeePassXC.
   Security) don't slow that down, so choose a strong passphrase. With recipients, the master key is random and those
   settings hardly matter.
 - Changing the master key makes a new random key, but doesn't affect copies of the database that were saved before.
-- The list of identity files is remembered in KeePass's configuration on this computer, along with the database's path.
-  It is never put in the database.
+- The list of identity files and plugins is remembered in KeePass's configuration on this computer, along with the
+  database's path. It is never put in the database.
