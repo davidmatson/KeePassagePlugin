@@ -4,10 +4,11 @@
 #
 # The tests use the plugin's real dialogs, and the plugin in a real KeePass, on hidden desktops, so that no windows are
 # seen. They only use a temporary folder, with keys made for the test and copies of KeePass with settings of their own.
-# If something fails, that folder is kept. Needs Windows PowerShell.
+# If something fails, that folder is kept. Needs Windows PowerShell. RecoveryTest.ps1 needs more, and is skipped without it.
 param(
     [string]$Only = '*',                   # The names of the tests to run, such as "dialog passphrase*" or "save *".
     [string]$KeePassDir = $env:KeePassDir, # Or else the KeePass that the build downloads.
+    [string]$AgeDir = "$env:ProgramFiles\bin",
     [int]$Parallel = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount / 2)),
     [switch]$NoFileTransactions            # Turns off the option "Use file transactions for writing databases".
 )
@@ -76,6 +77,11 @@ function Start-SaveTest([string]$Group) {
     return Start-Hidden $hiddenRun @($timeout, "$keePass\KeePass.exe", "-cfg-local:$keePass\KeePass.config.xml")
 }
 
+function Start-RecoveryTest {
+    return Start-Hidden 'powershell' @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+        "$PSScriptRoot\RecoveryTest.ps1", '-KeePassDir', $KeePassDir, '-AgeDir', $AgeDir, '-PluginDir', $package)
+}
+
 $passed = $false
 
 try {
@@ -86,6 +92,10 @@ try {
         foreach ($group in & $dialogTests list) {
             @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
         }
+        if (Test-Path "$AgeDir\age-plugin-batchpass.exe") {
+            @{ Name = 'recovery'; Start = 'Start-RecoveryTest'; Arguments = @() }
+        }
+        else { Write-Host "skipped  recovery: there is no age-plugin-batchpass.exe in $AgeDir" }
     ) | Where-Object { $_.Name -like $Only }
 
     $waiting = New-Object System.Collections.Queue (, @($tests))
@@ -108,7 +118,7 @@ try {
 
         foreach ($test in @($running | Where-Object { $_.Process.HasExited })) {
             $running = @($running | Where-Object { $_ -ne $test })
-            $logPath = 'files\results.log', 'results.log' | ForEach-Object { "$($test.Folder)\$_" } |
+            $logPath = 'files\results.log', 'results.log', 'output.txt' | ForEach-Object { "$($test.Folder)\$_" } |
                 Where-Object { Test-Path $_ } | Select-Object -First 1
             $log = @(Get-Content $logPath -Encoding UTF8)
             $ok = @($log -match '^\s*ok ').Count

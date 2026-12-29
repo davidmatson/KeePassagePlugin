@@ -86,7 +86,8 @@ namespace SaveTests
             ExportWithKey(database, copyKey, copy);
             Check("export with a new age key for the copy: only that opens the copy",
                 copyKey.Opens(copy) && !key.Opens(copy) && PendingKeys.Count == 0);
-            Check("  the database's file is untouched", File.ReadAllBytes(path).SequenceEqual(before));
+            Check("  the database's file is untouched, and the Tools menu still exports its own key.age",
+                File.ReadAllBytes(path).SequenceEqual(before) && key.IsExportedFor(database));
             Check("  another export, with the current key, opens with that", key.Opens(Export(database, "own-again")));
             Check("  and the database is saved with its own key.age", Save(database) && key.Opens(path) &&
                 key.IsIn(path));

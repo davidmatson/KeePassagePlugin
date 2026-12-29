@@ -47,6 +47,8 @@ This builds the plugin and runs all of its tests, on hidden desktops and in a te
 - [DialogTests](../tests/DialogTests) drives the plugin's dialogs.
 - [SaveTests](../tests/SaveTests) is a KeePass plugin that tests this one in a real KeePass: that each database keeps
   the right `key.age` when its master key is changed, and when it is saved, synchronized, imported into or exported.
+- [RecoveryTest.ps1](../tests/RecoveryTest.ps1) opens databases with age instead of the plugin. It is skipped if age
+  isn't in `C:\Program Files\bin`, or the folder given with `-AgeDir`.
 
-They use internal parts of KeePass and of the plugin, so a new version of KeePass can break them without breaking the
-plugin. `-Only "save *"` runs only the tests with such names.
+The first two use internal parts of KeePass and of the plugin, so a new version of KeePass can break them without
+breaking the plugin. `-Only "save *"` runs only the tests with such names.

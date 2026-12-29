@@ -80,6 +80,14 @@ namespace SaveTests
                 null, arguments, null);
         }
 
+        /// <summary>Returns the key.age that the Tools menu would export, or null if it would refuse.</summary>
+        public static byte[] GetKeyToExport(PwDatabase database)
+        {
+            object exporter = GetField(plugin, "keyExporter");
+            return (byte[])exporter.GetType().GetMethod("GetKeyToExport", AnyMember)
+                .Invoke(exporter, new object[] { database, null });
+        }
+
         /// <summary>Makes the plugin forget an open database's key.age, as if the database weren't open yet.</summary>
         public static void Forget(PwDatabase database)
         {

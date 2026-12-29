@@ -63,5 +63,11 @@ namespace SaveTests
         {
             return Databases.ReadKeyDotAge(path)?.SequenceEqual(KeyDotAge) == true;
         }
+
+        /// <summary>Returns whether the Tools menu would export this key's key.age.</summary>
+        public bool IsExportedFor(KeePassLib.PwDatabase database)
+        {
+            return KeePassage.GetKeyToExport(database)?.SequenceEqual(KeyDotAge) == true;
+        }
     }
 }

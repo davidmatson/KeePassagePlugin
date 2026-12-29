@@ -66,9 +66,11 @@ namespace SaveTests
             string path = Write("twice", key);
             PwDatabase database = Open(path, key.CompositeKey);
             ImportAnother(database, "twice1");
+            bool isExported = key.IsExportedFor(database);
             bool opensFirst = Save(database) && key.Opens(path);
             ImportAnother(database, "twice2");
-            Check("import, save, import, save: still opens", opensFirst && Save(database) && key.Opens(path));
+            Check("import, save, import, save: still opens, and the Tools menu exports the right key.age", isExported &&
+                opensFirst && Save(database) && key.Opens(path) && key.IsExportedFor(database));
         }
 
         static void AfterChangingKey()
@@ -77,9 +79,11 @@ namespace SaveTests
             string path = Write("changed", oldKey);
             PwDatabase database = Open(path, oldKey.CompositeKey);
             AgeKey newKey = ChangeToNewAgeKey(database);
+            Check("change to another age key: the Tools menu exports nothing until it is saved",
+                KeePassage.GetKeyToExport(database) == null);
             ImportAnother(database, "changed");
-            Check("change to another age key, import, save: opens with the new one",
-                Save(database) && newKey.Opens(path));
+            Check("  import, save: opens with the new one", Save(database) && newKey.Opens(path) &&
+                newKey.IsExportedFor(database));
         }
 
         static void AfterSavingCopy()
@@ -90,9 +94,10 @@ namespace SaveTests
             AgeKey newKey = ChangeToNewAgeKey(database);
             string copy = SaveCopy(database, "copied-copy");
             Check("change to another age key, save a copy: only the copy has the new one", newKey.Opens(copy) &&
-                oldKey.Opens(path));
+                oldKey.Opens(path) && KeePassage.GetKeyToExport(database) == null);
             ImportAnother(database, "copied");
-            Check("  import, save: opens with the new one", Save(database) && newKey.Opens(path));
+            Check("  import, save: opens with the new one", Save(database) && newKey.Opens(path) &&
+                newKey.IsExportedFor(database));
         }
 
         static void AfterFailedSave()
@@ -104,7 +109,8 @@ namespace SaveTests
 
             using (new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None))
             {
-                Check("change to another age key: saving can fail", !Save(database));
+                Check("change to another age key, saving fails: the Tools menu still exports nothing",
+                    !Save(database) && KeePassage.GetKeyToExport(database) == null);
             }
 
             ImportAnother(database, "failed");
@@ -120,9 +126,10 @@ namespace SaveTests
             KeePassage.Forget(database);
             AgeKey newKey = ChangeToNewAgeKey(database);
             KeePassage.Raise("FileOpened", new FileOpenedEventArgs(database));
+            bool isRefused = KeePassage.GetKeyToExport(database) == null;
             ImportAnother(database, "forced");
-            Check("master key changed while opening, import, save: opens with the new one",
-                Save(database) && newKey.Opens(path));
+            Check("master key changed while opening, import, save: opens with the new one", isRefused &&
+                Save(database) && newKey.Opens(path) && newKey.IsExportedFor(database));
             Check("  and after saving again", Save(database) && newKey.Opens(path));
         }
 
@@ -136,7 +143,8 @@ namespace SaveTests
             database.Modified = true;
             KeePassage.Raise("FileCreated", new FileCreatedEventArgs(database));
             ImportAnother(database, "new");
-            Check("new database, import before it is first saved: opens", Save(database) && key.Opens(path));
+            Check("new database, import before it is first saved: opens", Save(database) && key.Opens(path) &&
+                key.IsExportedFor(database));
         }
 
         static void IntoPassword()
@@ -174,7 +182,7 @@ namespace SaveTests
             ImportAnother(database, "updated");
             UpdateWindow(isModified: true);
             Check("change to another age key, import, with KeePass's window updated after each, save: opens with it",
-                Save(database) && newKey.Opens(path));
+                Save(database) && newKey.Opens(path) && newKey.IsExportedFor(database));
         }
     }
 }

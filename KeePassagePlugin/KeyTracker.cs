@@ -20,12 +20,15 @@ namespace KeePassagePlugin
 
         readonly IPluginHost host;
         readonly string providerName;
+        Guid copyEventGuid;
 
         public KeyTracker(IPluginHost host, string providerName)
         {
             this.host = host;
             this.providerName = providerName;
             host.MainWindow.FileOpened += MainWindow_FileOpened;
+            host.MainWindow.FileSaving += MainWindow_FileSaving;
+            host.MainWindow.FileSaved += MainWindow_FileSaved;
             host.MainWindow.MasterKeyChanged += MainWindow_MasterKeyChanged;
             host.MainWindow.UIStateUpdated += MainWindow_UIStateUpdated;
         }
@@ -33,6 +36,8 @@ namespace KeePassagePlugin
         public void Detach()
         {
             host.MainWindow.FileOpened -= MainWindow_FileOpened;
+            host.MainWindow.FileSaving -= MainWindow_FileSaving;
+            host.MainWindow.FileSaved -= MainWindow_FileSaved;
             host.MainWindow.MasterKeyChanged -= MainWindow_MasterKeyChanged;
             host.MainWindow.UIStateUpdated -= MainWindow_UIStateUpdated;
         }
@@ -43,14 +48,14 @@ namespace KeePassagePlugin
             // since then is right, and key.age may still be the old master key's.
             if (e.Database?.MasterKey != null && GetKnownKey(e.Database) == null)
             {
-                SetKnownKey(e.Database, HeaderFields.ReadKeyDotAge(e.Database));
+                SetKnownKey(e.Database, HeaderFields.ReadKeyDotAge(e.Database), isInFile: true);
             }
         }
 
         void MainWindow_MasterKeyChanged(object sender, MasterKeyChangedEventArgs e)
         {
             // Its key.age, if it has one, is attached when the database is saved.
-            SetKnownKey(e.Database, null);
+            SetKnownKey(e.Database, null, isInFile: false);
         }
 
         void MainWindow_UIStateUpdated(object sender, EventArgs e)
@@ -63,6 +68,23 @@ namespace KeePassagePlugin
             if (database != null && database.IsOpen)
             {
                 RestoreKey(database);
+            }
+        }
+
+        void MainWindow_FileSaving(object sender, FileSavingEventArgs e)
+        {
+            if (e.Copy)
+            {
+                copyEventGuid = e.EventGuid;
+            }
+        }
+
+        void MainWindow_FileSaved(object sender, FileSavedEventArgs e)
+        {
+            // Saving a copy leaves the database's own file as it was.
+            if (e.Success && e.EventGuid != copyEventGuid)
+            {
+                SetKnownKey(e.Database, HeaderFields.ReadKeyDotAge(e.Database), isInFile: true);
             }
         }
 
@@ -94,7 +116,7 @@ namespace KeePassagePlugin
         }
 
         /// <summary>Returns whether a database's master key is from this plugin.</summary>
-        bool HasAgeKey(PwDatabase database)
+        public bool HasAgeKey(PwDatabase database)
         {
             return database.MasterKey.GetUserKey(typeof(KcpCustomKey)) is KcpCustomKey key && key.Name == providerName;
         }
@@ -105,29 +127,30 @@ namespace KeePassagePlugin
         /// </summary>
         public void RememberKey(PwDatabase database)
         {
-            SetKnownKey(database, HeaderFields.ReadKeyDotAge(database));
+            SetKnownKey(database, HeaderFields.ReadKeyDotAge(database), GetKnownKey(database)?.IsInFile ?? false);
         }
 
         /// <summary>Returns what is known of a database's current master key, or null.</summary>
-        KnownKey GetKnownKey(PwDatabase database)
+        public KnownKey GetKnownKey(PwDatabase database)
         {
             return knownKeys.TryGetValue(database, out KnownKey known) && known.MasterKey == database.MasterKey
                 ? known
                 : null;
         }
 
-        void SetKnownKey(PwDatabase database, byte[] keyDotAge)
+        void SetKnownKey(PwDatabase database, byte[] keyDotAge, bool isInFile)
         {
             knownKeys.Remove(database);
-            knownKeys.Add(database, new KnownKey(database.MasterKey, keyDotAge));
+            knownKeys.Add(database, new KnownKey(database.MasterKey, keyDotAge, isInFile));
         }
 
-        sealed class KnownKey
+        public sealed class KnownKey
         {
-            public KnownKey(CompositeKey masterKey, byte[] keyDotAge)
+            public KnownKey(CompositeKey masterKey, byte[] keyDotAge, bool isInFile)
             {
                 MasterKey = masterKey;
                 KeyDotAge = keyDotAge;
+                IsInFile = isInFile;
             }
 
             /// <summary>Compared by reference: KeePass makes a new one whenever the master key is changed.</summary>
@@ -135,6 +158,9 @@ namespace KeePassagePlugin
 
             /// <summary>Null if it isn't known yet, or the master key isn't an age key.</summary>
             public byte[] KeyDotAge { get; }
+
+            /// <summary>Whether the database's own file has been saved with this master key.</summary>
+            public bool IsInFile { get; }
         }
     }
 }

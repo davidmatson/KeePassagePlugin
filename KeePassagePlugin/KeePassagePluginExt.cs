@@ -7,6 +7,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Windows.Forms;
 
 namespace KeePassagePlugin
 {
@@ -22,6 +23,7 @@ namespace KeePassagePlugin
         IPluginHost host;
         KeePassageProvider provider;
         KeyTracker keyTracker;
+        KeyExporter keyExporter;
 
         public KeePassagePluginExt()
         {
@@ -44,6 +46,7 @@ namespace KeePassagePlugin
             host.MainWindow.MasterKeyChanged += MainWindow_MasterKeyChanged;
             IOConnection.IOAccessPre += IOConnection_IOAccessPre;
             keyTracker = new KeyTracker(host, provider.Name);
+            keyExporter = new KeyExporter(host, keyTracker, provider.Name);
             return true;
         }
 
@@ -60,9 +63,15 @@ namespace KeePassagePlugin
             IOConnection.IOAccessPre -= IOConnection_IOAccessPre;
             host.KeyProviderPool.Remove(provider);
             AppDomain.CurrentDomain.AssemblyResolve -= CurrentDomain_AssemblyResolve;
+            keyExporter = null;
             keyTracker = null;
             provider = null;
             host = null;
+        }
+
+        public override ToolStripMenuItem GetMenuItem(PluginMenuType t)
+        {
+            return t == PluginMenuType.Main ? keyExporter?.CreateMenuItem() : null;
         }
 
         static string GetAssemblyDirectory()
