@@ -191,3 +191,5 @@ It was also tested by hand with a YubiKey, and with KeePassXC.
 - The list of identity files and plugins is remembered in KeePass's configuration on this computer, along with the
   database's path. It is never put in the database. Of identities that are stored in the database, only a hash is
   remembered.
+- When KeePass checks for updates, it also downloads the number of this plugin's latest version from GitHub. It
+  doesn't install anything.

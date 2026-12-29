@@ -32,8 +32,9 @@ You need KeePass 2.61 or later, on Windows. It is tested with KeePass 2.61 on Wi
 3. Unzip the file into that folder, so that it has a folder named `KeePassage` with the DLLs in it.
 4. Start KeePass.
 
-To update, replace the `KeePassage` folder. To uninstall, first change the master key of every database that uses the
-plugin, and then delete the folder.
+To update, replace the `KeePassage` folder. KeePass's own update check, Help > Check for Updates, tells you about new
+versions of the plugin too. To uninstall, first change the master key of every database that uses the plugin, and then
+delete the folder.
 
 ## Quick start
 

@@ -53,3 +53,17 @@ This builds the plugin and runs all of its tests, on hidden desktops and in a te
 
 The first two use internal parts of KeePass and of the plugin, so a new version of KeePass can break them without
 breaking the plugin. `-Only "save *"` runs only the tests with such names.
+
+## Releasing it
+
+1. Set the new `Version` in the [project file](../KeePassagePlugin/KeePassagePlugin.csproj), and push it.
+2. Once its tests pass on GitHub, tag it and push the tag:
+
+   ```
+   git tag -a v1.2.3 -m "Release version 1.2.3."
+   git push origin v1.2.3
+   ```
+
+3. Make a GitHub release of that tag, with `KeePassage.zip` from a Release build.
+4. Set the same version in [version.txt](../version.txt), and push it. KeePass's update check reads that file from
+   `master`, so users are told of the new version from then on.

@@ -25,6 +25,13 @@ namespace KeePassagePlugin
         KeyTracker keyTracker;
         KeyExporter keyExporter;
 
+        /// <summary>
+        /// Where KeePass's own update check looks up the plugin's latest version. The name in that file must be the
+        /// assembly's title.
+        /// </summary>
+        public override string UpdateUrl =>
+            "https://raw.githubusercontent.com/davidmatson/KeePassagePlugin/master/version.txt";
+
         public KeePassagePluginExt()
         {
             // Not in Initialize: before calling that, KeePass checks the plugin's compatibility by loading every

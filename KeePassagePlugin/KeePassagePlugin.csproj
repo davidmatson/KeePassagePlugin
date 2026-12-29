@@ -7,6 +7,13 @@
     <Company>David Matson</Company>
   </PropertyGroup>
 
+  <!-- KeePass shows these in its list of plugins. -->
+  <PropertyGroup>
+    <Version>0.9.0</Version>
+    <AssemblyTitle>KeePassage</AssemblyTitle>
+    <Description>Protects databases with age keys: age identity files, SSH keys, age plugins (such as for a YubiKey) or a passphrase.</Description>
+  </PropertyGroup>
+
   <!-- The build uses KeePass's official portable version, which it downloads once and checks. A plugin works with the
        KeePass it was built against and later ones. To move to another version, change both of these; the hashes are at
        https://keepass.info/integrity.html -->
