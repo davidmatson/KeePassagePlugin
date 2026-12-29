@@ -15,6 +15,7 @@ namespace DialogTests
         static readonly Dictionary<string, Action> groups = new Dictionary<string, Action>
         {
             ["passphrase"] = PassphraseTests.Creating,
+            ["passphrase-refused"] = PassphraseTests.Refused,
             ["title"] = PassphraseTests.Title,
         };
 

@@ -133,6 +133,7 @@ namespace KeePassagePlugin.Forms
             {
                 DialogResult = DialogResult.None;
                 result = null;
+                return;
             }
 
             try

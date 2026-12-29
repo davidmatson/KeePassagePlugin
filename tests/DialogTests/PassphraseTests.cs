@@ -78,5 +78,13 @@ namespace DialogTests
             KeyCreationForm.ShowDialogTyped(Database, new KeyCreationFormResultProvider());
             Check("the dialog that creates a key shows the database's path", title.EndsWith(" - " + Database.Path));
         }
+
+        public static void Refused()
+        {
+            Check("an empty passphrase is refused", CreateWith(string.Empty) == null &&
+                Saw("BOX The passphrase can't be empty."));
+            Check("  and the dialog stays open for another", CreateWith(string.Empty, passphrase) != null &&
+                Saw("BOX The passphrase can't be empty."));
+        }
     }
 }
