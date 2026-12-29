@@ -13,7 +13,7 @@ namespace KeePassagePlugin
         readonly IPluginHost host;
         byte[] keyDotAge;
 
-        public override string Name => "KeePassage";
+        public override string Name => "age";
 
         public KeePassageProvider(IPluginHost host)
         {
