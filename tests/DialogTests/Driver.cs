@@ -30,6 +30,9 @@ namespace DialogTests
         /// <summary>Whether to answer questions with No.</summary>
         public static bool AnswersNo { get; set; }
 
+        /// <summary>Whether to answer questions with Cancel, or OK if they don't have it.</summary>
+        public static bool CancelsBoxes { get; set; }
+
         /// <summary>The file to choose in the next file dialog, which is cancelled if this is null.</summary>
         public static string FileToChoose { get; set; }
 
@@ -41,6 +44,9 @@ namespace DialogTests
 
         /// <summary>Called before a prompt is answered.</summary>
         public static Action<Form> BeforeAnswer { get; set; }
+
+        /// <summary>Called with the text of a message box, once it has been answered.</summary>
+        public static Action<string> AfterBox { get; set; }
 
         /// <summary>Called again and again while a plugin's message is shown.</summary>
         public static Action<Form> WhileMessage { get; set; }
@@ -74,11 +80,13 @@ namespace DialogTests
             closing.Clear();
             remainingOkClicks = okClicks;
             AnswersNo = false;
+            CancelsBoxes = false;
             FileToChoose = null;
             Shown = null;
             BeforeOk = null;
             BeforeAnswer = null;
             WhileMessage = null;
+            AfterBox = null;
 
             foreach (string answer in promptAnswers)
             {
@@ -144,7 +152,11 @@ namespace DialogTests
 
                 string text = string.Join(" ", Native.FindChildren(dialog, "Static").Select(Native.GetText)).Trim();
                 seen.Add("BOX " + text.Replace("\r", string.Empty).Replace("\n", " ").Replace("  ", " "));
-                Native.Click(dialog, AnswersNo ? DialogResult.No : DialogResult.Yes, DialogResult.OK);
+                DialogResult answer = CancelsBoxes ? DialogResult.Cancel
+                    : AnswersNo ? DialogResult.No
+                    : DialogResult.Yes;
+                Native.Click(dialog, answer, DialogResult.OK);
+                AfterBox?.Invoke(text);
                 return true;
             }
 

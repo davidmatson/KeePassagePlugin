@@ -170,7 +170,8 @@ namespace DialogTests
                 }, promptAnswers);
                 Check("not stored: " + what, key != null && Stored(key) == null && !wasChecked &&
                     key.IdentitySources.All(source => source.Kind == IdentitySourceKind.File) &&
-                    Seen.Count == promptAnswers.Length + 1 && Seen.Last().Contains(reason));
+                    Seen.Count(text => !text.Contains("Check now") && !text.Contains("didn't open")) ==
+                    promptAnswers.Length + 1 && Seen.Last().Contains(reason));
             }
 
             const string mustBeProtected = "Only age identity files that are protected";
@@ -227,7 +228,7 @@ namespace DialogTests
                 ClickControl(form, "moveUpButton");
             }, FilePassphrase);
             Check("a YubiKey's identity is stored, after a warning about its serial number",
-                Stored(created) != null && Saw("PROMPT", "try to guess", "its serial number"));
+                Stored(created) != null && Saw("PROMPT", "try to guess", "Check now", "its serial number"));
             Check("  without the file's comments, and in the order of the list", Stored(created) != null &&
                 Stored(created).StartsWith(YubiKeyIdentity + "\n\n-----BEGIN AGE") && !Stored(created).Contains("#"));
 
@@ -238,7 +239,16 @@ namespace DialogTests
                 ClickStore(form, 0);
             }, YubiKeyRecipient);
             Check("  and it can be when its recipient had to be entered", Stored(created) == YubiKeyIdentity + "\n" &&
-                Saw("PROMPT", "its serial number"));
+                Saw("PROMPT", "Check now", "its serial number"));
+
+            created = Create(1, form =>
+            {
+                FileToChoose = PathOf("yubikey-only.txt");
+                ClickControl(form, "addRecipientButton");
+                ClickStore(form, 0);
+            }, YubiKeyRecipient);
+            Check("  or was added first, and then checked with the file", Stored(created) == YubiKeyIdentity + "\n" &&
+                Saw("PROMPT", "Check now", "its serial number"));
 
             KeyCreationFormResult key = NewYubiKeyDatabase(out string stored);
             Expect(1);

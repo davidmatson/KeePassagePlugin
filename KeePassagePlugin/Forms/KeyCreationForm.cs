@@ -273,7 +273,7 @@ namespace KeePassagePlugin.Forms
 
             if (text != null)
             {
-                AddRecipientLines(text, null);
+                OfferChecks(AddRecipientLines(text, null));
             }
         }
 
@@ -298,7 +298,7 @@ namespace KeePassagePlugin.Forms
                 return;
             }
 
-            AddRecipientLines(text, path);
+            OfferChecks(AddRecipientLines(text, path));
         }
 
         private void addIdentityFileButton_Click(object sender, EventArgs e)
@@ -317,7 +317,8 @@ namespace KeePassagePlugin.Forms
                 {
                     IRecipient recipient = IdentityFiles.GetRecipient(identity);
                     AddRecipient(new RecipientItem(recipient,
-                        IdentityFiles.Describe(recipient) + " (from " + Path.GetFileName(path) + ")", file));
+                        IdentityFiles.Describe(recipient) + " (from " + Path.GetFileName(path) + ")", file,
+                        hasIdentity: true));
                 }
 
                 AddPluginRecipients(identities.OfType<PluginIdentity>().ToArray(), listedRecipients, file);
@@ -396,11 +397,116 @@ namespace KeePassagePlugin.Forms
                 return;
             }
 
+            // A wrong recipient would only be noticed when the database can't be opened.
+            bool isChecked = MessageService.AskYesNo(file.Path + MessageService.NewParagraph +
+                "Check now that this file can open what is encrypted to its recipient?" +
+                MessageService.NewParagraph + string.Join(MessageService.NewLine, recipients) +
+                MessageService.NewParagraph + "This runs the plugin, which may ask for a security key, a PIN or a " +
+                "touch. If you choose No and the recipient is wrong, this file won't open the database.");
+
             foreach (string text in recipients)
             {
-                AddRecipient(new RecipientItem(Recipients.ParseOne(text, pluginCallbacks),
-                    text + " (from " + Path.GetFileName(file.Path) + ")", file));
+                IRecipient recipient = Recipients.ParseOne(text, pluginCallbacks);
+                string problem = isChecked ? FindMismatch(recipient, identities) : null;
+
+                if (problem == null || MessageService.AskYesNo(text + MessageService.NewParagraph + problem +
+                    MessageService.NewParagraph + "Add this recipient anyway?", null, false, MessageBoxIcon.Warning))
+                {
+                    AddRecipient(new RecipientItem(recipient,
+                        text + " (from " + Path.GetFileName(file.Path) + ")", file,
+                        hasIdentity: isChecked && problem == null));
+                }
             }
+        }
+
+        /// <summary>
+        /// Offers to check that the user can open what is encrypted to recipients that were added without identities.
+        /// One that passes goes on as a recipient of the identity file that it was checked with.
+        /// </summary>
+        void OfferChecks(IReadOnlyList<RecipientItem> added)
+        {
+            List<RecipientItem> items = added.Distinct().Where(item => !item.HasIdentity).ToList();
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                recipientsListBox.SelectedItem = items[i];
+                bool hasMore = i + 1 < items.Count;
+
+                if (!OfferCheck(items[i], hasMore))
+                {
+                    return;
+                }
+            }
+        }
+
+        /// <summary>Returns false if the user cancelled the checks of the recipients after this one too.</summary>
+        bool OfferCheck(RecipientItem item, bool hasMore)
+        {
+            string question = item.Display + MessageService.NewParagraph + "Check now that you can open what is " +
+                "encrypted to this recipient? Choose Yes if you have its identity file or SSH private key here. The " +
+                "file is then also remembered for opening the database, and you can store it in the database if its " +
+                "kind allows that." + MessageService.NewParagraph + "Choose No for someone else's recipient, or if " +
+                "its identity is kept elsewhere." +
+                (hasMore ? MessageService.NewParagraph + "Cancel skips the other recipients too." : string.Empty);
+
+            while (true)
+            {
+                DialogResult answer = MessageService.Ask(question, null,
+                    hasMore ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.YesNo);
+
+                if (answer != DialogResult.Yes)
+                {
+                    return answer != DialogResult.Cancel;
+                }
+
+                string path = AskForFile("Choose Identity File", "KeePassageIdentityFile");
+
+                if (path == null)
+                {
+                    return true;
+                }
+
+                if (TryCheck(item, path))
+                {
+                    return true;
+                }
+            }
+        }
+
+        /// <summary>Checks a recipient with an identity file. Returns whether it passed.</summary>
+        bool TryCheck(RecipientItem item, string path)
+        {
+            if (!TryLoadIdentityFile(path, out IReadOnlyList<IIdentity> identities, out _, out IdentityFile file))
+            {
+                return false;
+            }
+
+            string problem;
+
+            try
+            {
+                // This asks again if an SSH key's passphrase is wrong.
+                problem = FindMismatch(item.Recipient, new LazyIdentityFile(IdentityFiles.Quote(path),
+                    () => identities, pluginCallbacks, this));
+            }
+            finally
+            {
+                foreach (IIdentity identity in identities)
+                {
+                    identity.Dispose();
+                }
+            }
+
+            if (problem != null)
+            {
+                MessageService.ShowWarning(path, problem);
+                return false;
+            }
+
+            AddRecipient(new RecipientItem(item.Recipient,
+                IdentityFiles.Describe(item.Recipient) + " (from " + Path.GetFileName(path) + ")", file,
+                hasIdentity: true));
+            return true;
         }
 
         /// <summary>Asks for recipients that an identity file doesn't list. Returns none if cancelled.</summary>
@@ -445,6 +551,39 @@ namespace KeePassagePlugin.Forms
             catch (FormatException)
             {
                 return false;
+            }
+        }
+
+        /// <summary>
+        /// Encrypts something to a recipient, and has the identities decrypt it. Returns what went wrong, or null.
+        /// </summary>
+        string FindMismatch(IRecipient recipient, params IIdentity[] identities)
+        {
+            Cursor = Cursors.WaitCursor;
+
+            try
+            {
+                KeyCreationFormResult key = pluginCallbacks.Run(() => resultProvider.Create(recipient));
+                pluginCallbacks.Run(() =>
+                    new KeyPromptFormResultProvider(key.EncryptedMasterKey).Create(identities));
+                return null;
+            }
+            catch (OperationCanceledException)
+            {
+                return "The check was cancelled, so this file may not be able to open the database.";
+            }
+            catch (NoIdentityMatchException)
+            {
+                return "This file didn't open what was encrypted to this recipient. Either it is the recipient of " +
+                    "another identity, or a plugin was told to go on without its security key.";
+            }
+            catch (Exception exception)
+            {
+                return "The check failed, so this file may not be able to open the database: " + exception.Message;
+            }
+            finally
+            {
+                Cursor = Cursors.Default;
             }
         }
 
@@ -540,8 +679,10 @@ namespace KeePassagePlugin.Forms
             UpdateRecipientButtons();
         }
 
-        void AddRecipientLines(string text, string recipientsFile)
+        /// <summary>Returns what the list has for the lines that are valid.</summary>
+        IReadOnlyList<RecipientItem> AddRecipientLines(string text, string recipientsFile)
         {
+            var added = new List<RecipientItem>();
             var errors = new List<string>();
 
             foreach (string rawLine in text.Split('\n'))
@@ -556,7 +697,7 @@ namespace KeePassagePlugin.Forms
                 try
                 {
                     // ParseOne understands every recipient type, including plugins and SSH keys.
-                    AddRecipient(new RecipientItem(Recipients.ParseOne(line, pluginCallbacks), line));
+                    added.Add(AddRecipient(new RecipientItem(Recipients.ParseOne(line, pluginCallbacks), line)));
                 }
                 catch (Exception exception)
                 {
@@ -570,13 +711,15 @@ namespace KeePassagePlugin.Forms
                     "These lines aren't valid age recipients:" + MessageService.NewParagraph +
                     string.Join(MessageService.NewLine, errors));
             }
+
+            return added;
         }
 
         /// <summary>
         /// Adds a recipient, unless it is there already. One that says where its identity is takes the place of the
-        /// same one that doesn't.
+        /// same one that doesn't. Returns the one that is in the list.
         /// </summary>
-        void AddRecipient(RecipientItem item)
+        RecipientItem AddRecipient(RecipientItem item)
         {
             RecipientItem existing = recipientsListBox.Items.Cast<RecipientItem>()
                 .FirstOrDefault(i => i.Recipient.ToString() == item.Recipient.ToString() &&
@@ -592,11 +735,13 @@ namespace KeePassagePlugin.Forms
             }
             else
             {
+                existing.HasIdentity |= item.HasIdentity; // It may have been added again to have it checked.
                 item = existing;
             }
 
             recipientsListBox.SelectedItem = item;
             UpdateRecipientButtons();
+            return item;
         }
 
         static string AskForFile(string title, string context)
@@ -641,12 +786,14 @@ namespace KeePassagePlugin.Forms
                 Recipient = recipient;
                 Display = display;
                 this.source = source;
+                HasIdentity = source != null;
             }
 
-            public RecipientItem(IRecipient recipient, string display, IdentityFile file)
+            public RecipientItem(IRecipient recipient, string display, IdentityFile file, bool hasIdentity)
                 : this(recipient, display, IdentitySource.FromFile(file.Path))
             {
                 File = file;
+                HasIdentity = hasIdentity;
             }
 
             public IRecipient Recipient { get; }
@@ -655,6 +802,12 @@ namespace KeePassagePlugin.Forms
 
             /// <summary>The identity file this recipient came from, if any.</summary>
             public IdentityFile File { get; }
+
+            /// <summary>
+            /// Whether the user has shown an identity that opens what is encrypted to this recipient. A plugin added by
+            /// its name counts, as it encrypts to the same identity that it opens the database with.
+            /// </summary>
+            public bool HasIdentity { get; set; }
 
             /// <summary>Where to get this recipient's identity when opening the database, if that is known.</summary>
             public IdentitySource Source => File != null && File.IsStored ? File.Embedded : source;

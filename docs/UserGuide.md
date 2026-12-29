@@ -18,10 +18,14 @@ plugin then asks for one of:
   - *Add Recipients*: paste one or more, one per line: `age1...`, `age1pq1...`, `age1tag1...` or `age1tagpq1...` keys,
     recipients of a plugin (such as `age1yubikey1...`), or SSH public keys (`ssh-ed25519` or `ssh-rsa`).
   - *Add Recipients File*: a file of the same, such as an SSH `.pub` file. Lines that start with `#` are ignored.
+    For each recipient added either way, the plugin offers to check that you can open what is encrypted to it, with its
+    identity file or SSH private key. If you do, the recipient is treated as if it came from *Add Recipients from
+    Identity File*.
   - *Add Recipients from Identity File*: an age identity file, which may be protected with a passphrase, or an SSH
     private key. Only its public keys are used. A plugin's recipients can't be worked out from its identities, so they
     are read from the `# Recipient: age1...` comments that `age-plugin-yubikey`, for one, writes beside them. If there
-    are none, the plugin asks for the recipients.
+    are none, the plugin asks for the recipients. It then offers to check that the file can open what is encrypted to
+    them.
   - *Add Plugin*: a plugin by its name, like `age -j NAME`, for plugins that work without an identity or a recipient.
 - **A passphrase**, on its own: age can't combine one with recipients. KeePass's own rules for master passwords apply.
 
@@ -35,8 +39,9 @@ A changed master key takes effect when the database is saved.
 ### Storing identities in the database
 
 An identity file can be stored in the database itself, so that opening it on another computer doesn't need the file.
-Select a recipient that came from *Add Recipients from Identity File*, and turn on "Store the selected recipient's
-identity file in the database". It is stored where anyone who has the database file can read it, so only these can be:
+Select a recipient that came from *Add Recipients from Identity File*, or was checked with its identity file, and turn
+on "Store the selected recipient's identity file in the database". It is stored where anyone who has the database file
+can read it, so only these can be:
 
 - **An age identity file protected with a passphrase**. With a YubiKey first and such a file second, for example, you
   can open the database with the YubiKey, or else with the passphrase. Anyone who has the database file can try to
@@ -75,7 +80,7 @@ that is waiting for you, goes back to the list.
 
 The list is remembered for next time, unless KeePass's option "Remember key sources" is off. The identity files and
 plugins used to create a key are remembered too, but pasted recipients and recipients files say nothing about where
-their identities are, so add those the first time you open the database.
+their identities are, unless you had them checked, so add those the first time you open the database.
 
 ## Using a YubiKey
 
@@ -92,9 +97,9 @@ This needs [age-plugin-yubikey](https://github.com/str4d/age-plugin-yubikey) on 
    isn't secret: it only says which key on which YubiKey to use. If you make the file yourself, put the recipient in it
    as a comment, `# Recipient: age1yubikey1...`, above the identity. This plugin also accepts it without the
    `# Recipient:` if the file isn't protected with a passphrase, but age doesn't.
-3. When creating the key, choose *Add Recipients from Identity File* and that file. When opening the database, it is
-   already in the list; on another computer, add it with *Add Identity File*, unless you stored it in the database.
-   Don't use *Add Plugin* for a YubiKey.
+3. When creating the key, choose *Add Recipients from Identity File* and that file, and let the plugin check it with
+   the YubiKey. When opening the database, it is already in the list; on another computer, add it with *Add Identity
+   File*, unless you stored it in the database. Don't use *Add Plugin* for a YubiKey.
 
 If the YubiKey isn't plugged in, the plugin asks for it. Choose No to skip it and go on to the next identity in the
 list.

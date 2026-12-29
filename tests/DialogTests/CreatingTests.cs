@@ -136,18 +136,20 @@ namespace DialogTests
         public static void PluginFiles()
         {
             const string prompt = "but not its recipient";
+            const string mismatch = "didn't open what was encrypted";
             const string invalid = "BOX That isn't a valid recipient";
             string identity = PluginIdentityText("kptest");
             string x = RecipientOf("x.txt");
             string[] expected = { KpTestRecipient + " (from plugin.txt)" };
             List<string> items = null;
 
-            KeyCreationFormResult CreateFrom(string file, params string[] promptAnswers)
+            KeyCreationFormResult CreateFrom(string file, bool answersNo, params string[] promptAnswers)
             {
                 File.WriteAllText(PathOf("plugin.txt"), file);
                 items = null;
                 return Create(1, form =>
                 {
+                    AnswersNo = answersNo;
                     AddFile(form, "plugin.txt");
                     items = ItemsOf(form);
                 }, promptAnswers);
@@ -155,43 +157,190 @@ namespace DialogTests
 
             foreach (string line in new[] { "#    Recipient: " + KpTestRecipient, KpTestRecipient })
             {
-                KeyCreationFormResult listed = CreateFrom($"{line}\r\n{identity}\r\n");
-                Check($"a recipient is read from the line \"{line}\"", listed != null &&
-                    items.SequenceEqual(expected) && Saw());
+                KeyCreationFormResult listed = CreateFrom($"{line}\r\n{identity}\r\n", false);
+                Check($"a recipient is read from the line \"{line}\", and checked", listed != null &&
+                    items.SequenceEqual(expected) && Saw("Check now") && FakePlugin.Starts == 3);
                 Expect(1);
                 Check("  and the file opens the database", listed != null &&
                     Opens(listed, FromFile("plugin.txt")) && Saw());
             }
 
-            KeyCreationFormResult key = CreateFrom(identity + "\n", KpTestRecipient);
-            Check("a recipient that the file doesn't list is asked for", key != null &&
-                items.SequenceEqual(expected) && Saw(prompt) &&
+            KeyCreationFormResult key = CreateFrom(identity + "\n", false, KpTestRecipient);
+            Check("a recipient that the file doesn't list is asked for, and checked", key != null &&
+                items.SequenceEqual(expected) && Saw(prompt, "Check now") &&
                 key.IdentitySources.Single().Equals(FromFile("plugin.txt")));
-            key = CreateFrom(identity + "\n", "#    Recipient: " + KpTestRecipient);
+            key = CreateFrom(identity + "\n", false, "#    Recipient: " + KpTestRecipient);
             Check("  the whole comment can be entered too", key != null && items.SequenceEqual(expected));
-            CreateFrom(identity + "\n", string.Empty, identity, KpTestRecipient + "x", KpTestRecipient);
+            CreateFrom(identity + "\n", false, string.Empty, identity, KpTestRecipient + "x", KpTestRecipient);
             Check("  what isn't a recipient is refused, and asked for again", items.SequenceEqual(expected) &&
-                Saw(prompt, invalid, prompt, invalid, prompt, invalid, prompt));
-            key = CreateFrom(identity + "\n", (string)null);
+                Saw(prompt, invalid, prompt, invalid, prompt, invalid, prompt, "Check now"));
+            key = CreateFrom(identity + "\n", false, (string)null);
             Check("  cancelling adds nothing", key == null && items.Count == 0 &&
                 Saw(prompt, "Add at least one recipient"));
-            CreateFrom($"# Recipient: {KpTestRecipient}x\n{identity}\n", KpTestRecipient);
-            Check("  and a damaged one in the file is asked for", items.SequenceEqual(expected) && Saw(prompt));
+            CreateFrom($"# Recipient: {KpTestRecipient}x\n{identity}\n", false, KpTestRecipient);
+            Check("  and a damaged one in the file is asked for", items.SequenceEqual(expected) &&
+                Saw(prompt, "Check now"));
+
+            key = CreateFrom($"# Recipient: {x}\n{identity}\n", false);
+            Check("the user is warned about another key's recipient", key != null &&
+                items.Count == 1 && Saw("Check now", mismatch));
+
+            File.WriteAllText(PathOf("plugin.txt"), $"# Recipient: {x}\n{identity}\n");
+            items = ItemsAfter(form =>
+            {
+                AfterBox = text => AnswersNo = text.Contains("Check now");
+                AddFile(form, "plugin.txt");
+            });
+            Check("  and it isn't added on No", items.Count == 0 && Saw("Check now", mismatch));
+
+            key = CreateFrom($"# Recipient: {KpTestRecipient}\n{identity}\n", true);
+            Check("if the check is skipped, the plugin only encrypts the new key", key != null &&
+                items.SequenceEqual(expected) && Saw("Check now") && FakePlugin.Starts == 1);
+
+            key = Create(1, form =>
+            {
+                AnswersNo = true;
+                AddFile(form, "plugin.txt");
+                AnswersNo = false;
+                AddFile(form, "plugin.txt");
+                items = ItemsOf(form);
+            });
+            Check("  adding it again offers the check again", key != null &&
+                items.SequenceEqual(expected) && Saw("Check now", "Check now"));
+
+            key = Create(1, form =>
+            {
+                FakePlugin.Mode = "error";
+                AddFile(form, "plugin.txt");
+                FakePlugin.Mode = null;
+            });
+            Check("the reason that a check failed is shown", key != null &&
+                Saw("Check now", "no token inserted"));
+
+            key = Create(1, form =>
+            {
+                FakePlugin.Mode = "secret";
+                AddFile(form, "plugin.txt");
+                FakePlugin.Mode = null;
+            }, (string)null);
+            Check("  and cancelling its PIN isn't a pass", key != null &&
+                Saw("Check now", "PROMPT Enter PIN", "The check was cancelled"));
 
             File.WriteAllText(PathOf("plugin.txt"), $"{KpTestRecipient}\n{identity}\n{identity}\n");
             items = ItemsAfter(form => AddFile(form, "plugin.txt"), x);
-            Check("only the recipients that are missing are asked for", items.Count == 2 && Saw(prompt));
+            Check("only the recipients that are missing are asked for, and each is checked",
+                items.Count == 2 && Saw(prompt, "Check now", mismatch));
 
             File.WriteAllBytes(PathOf("plugin-protected.txt"),
                 Protect($"# Recipient: {KpTestRecipient}\n{identity}\n"));
             items = ItemsAfter(form => AddFile(form, "plugin-protected.txt"), FilePassphrase);
             Check("the comment is found in a protected file too", items.Count == 1 &&
-                Saw("PROMPT Enter the passphrase"));
+                Saw("PROMPT Enter the passphrase", "Check now"));
 
             File.WriteAllText(PathOf("no-plugin.txt"), x + "\n" + Read("x.txt"));
             items = ItemsAfter(form => AddFile(form, "no-plugin.txt"));
             Check("without a plugin's identity, a recipient in the file is still an error", items.Count == 0 &&
                 Saw("this is a recipient"));
+        }
+
+        /// <summary>Checking recipients that are added without identities.</summary>
+        public static void CheckingRecipients()
+        {
+            const string prompt = "PROMPT Enter one or more recipients";
+            const string offer = "Check now that you can open";
+            const string mismatch = "didn't open what was encrypted";
+            string x = RecipientOf("x.txt");
+            string other = RecipientOf("other.txt");
+            List<string> items = null;
+
+            KeyCreationFormResult CreateFrom(Action<Form> prepare, string recipients, params string[] answers)
+            {
+                items = null;
+                return Create(1, form =>
+                {
+                    prepare(form);
+                    ClickControl(form, "addRecipientButton");
+                    items = ItemsOf(form);
+                }, new[] { recipients }.Concat(answers).ToArray());
+            }
+
+            KeyCreationFormResult key = CreateFrom(form => FileToChoose = PathOf("x.txt"), x);
+            Check("a pasted recipient that is checked is the identity file's from then on", key != null &&
+                items.SequenceEqual(new[] { x + " (from x.txt)" }) && Saw(prompt, offer) &&
+                key.IdentitySources.Single().Equals(FromFile("x.txt")));
+            key = CreateFrom(form => AnswersNo = true, x);
+            Check("on No, it is added as it is", key != null && items.SequenceEqual(new[] { x }) &&
+                Saw(prompt, offer) && key.IdentitySources.Count == 0);
+            key = CreateFrom(form => { }, x);
+            Check("cancelling the file dialog does the same", key != null && items.SequenceEqual(new[] { x }) &&
+                Saw(prompt, offer));
+
+            int offers = 0;
+            key = CreateFrom(form =>
+            {
+                FileToChoose = PathOf("other.txt");
+                AfterBox = text => FileToChoose = text.Contains(mismatch) ? PathOf("x.txt") : FileToChoose;
+            }, x);
+            Check("with the wrong file, the user can choose another", key != null &&
+                items.SequenceEqual(new[] { x + " (from x.txt)" }) && Saw(prompt, offer, mismatch, offer));
+
+            key = CreateFrom(form => FileToChoose = PathOf("protected-ssh"), RecipientOf("protected-ssh"), "wrong",
+                SshPassphrase);
+            Check("a protected SSH key is checked with its passphrase, which is asked for again if wrong",
+                key != null && items.Single().EndsWith(" (from protected-ssh)") &&
+                Saw(prompt, offer, "PROMPT", "is incorrect", "PROMPT"));
+
+            key = CreateFrom(form => FileToChoose = PathOf("x-protected.txt"), x, FilePassphrase);
+            Check("a protected identity file is checked", key != null &&
+                items.Single().EndsWith("(from x-protected.txt)") && Saw(prompt, offer, "PROMPT"));
+
+            File.WriteAllText(PathOf("recipients.txt"), $"# ours\n{x}\n{other}\n{x}\n{KpTestRecipient}\n");
+
+            void AddRecipientsFile(Form form)
+            {
+                FileToChoose = PathOf("recipients.txt");
+                ClickControl(form, "addRecipientsFileButton");
+                items = ItemsOf(form);
+            }
+
+            key = Create(1, form =>
+            {
+                AfterBox = text =>
+                {
+                    offers++;
+                    FileToChoose = offers == 2 ? PathOf("other.txt") : null;
+                };
+                AddRecipientsFile(form);
+                AfterBox = null;
+            });
+            Check("a recipients file: each recipient is offered once", key != null &&
+                items.SequenceEqual(new[] { x, other + " (from other.txt)", KpTestRecipient }) &&
+                Saw(offer, offer, offer) && Seen[0].Contains(x) && Seen[1].Contains(other));
+
+            key = Create(1, form =>
+            {
+                CancelsBoxes = true;
+                AddRecipientsFile(form);
+                CancelsBoxes = false;
+            });
+            Check("  and Cancel skips the others, but adds them", key != null && items.Count == 3 &&
+                Saw(offer));
+
+            items = ItemsAfter(form =>
+            {
+                FileToChoose = PathOf("x.txt");
+                ClickControl(form, "addRecipientButton");
+                AddFile(form, "x.txt");
+            }, x);
+            Check("adding the identity file as well doesn't add the recipient twice", items.Count == 1);
+            items = ItemsAfter(form =>
+            {
+                AddLines(form, x);
+                AddFile(form, "x.txt");
+                AddLines(form, x);
+            });
+            Check("  nor does adding it before or after, unchecked",
+                items.SequenceEqual(new[] { x + " (from x.txt)" }));
         }
 
         public static void Plugins()

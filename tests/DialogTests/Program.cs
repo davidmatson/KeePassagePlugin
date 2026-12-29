@@ -29,6 +29,7 @@ namespace DialogTests
             ["cancel-pin"] = CancellingTests.AfterPin,
             ["create"] = CreatingTests.Recipients,
             ["create-plugin-file"] = CreatingTests.PluginFiles,
+            ["create-check"] = CreatingTests.CheckingRecipients,
             ["create-plugin"] = CreatingTests.Plugins,
             ["passphrase"] = PassphraseTests.Creating,
             ["passphrase-refused"] = PassphraseTests.Refused,
