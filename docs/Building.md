@@ -42,5 +42,11 @@ This installs into `C:\Program Files\KeePass`, or the folder in `KeePassDir`.
 powershell -NoProfile -ExecutionPolicy Bypass -File tests\RunTests.ps1
 ```
 
-This builds the plugin and runs all of its tests, on hidden desktops and in a temporary folder.
-[DialogTests](../tests/DialogTests) drives the plugin's dialogs. It uses internal parts of the plugin.
+This builds the plugin and runs all of its tests, on hidden desktops and in a temporary folder:
+
+- [DialogTests](../tests/DialogTests) drives the plugin's dialogs.
+- [SaveTests](../tests/SaveTests) is a KeePass plugin that tests this one in a real KeePass: that each database keeps
+  the right `key.age` when its master key is changed, and when it is saved or synchronized.
+
+They use internal parts of KeePass and of the plugin, so a new version of KeePass can break them without breaking the
+plugin. `-Only "save *"` runs only the tests with such names.

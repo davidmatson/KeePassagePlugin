@@ -1,13 +1,15 @@
-# Builds the plugin and runs all of its tests. It takes less than a minute.
+# Builds the plugin and runs all of its tests. It takes about a minute.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\RunTests.ps1
 #
-# The tests use the plugin's real dialogs, on hidden desktops, so that no windows are seen. They only use a temporary
-# folder. If something fails, it is kept. Needs Windows PowerShell.
+# The tests use the plugin's real dialogs, and the plugin in a real KeePass, on hidden desktops, so that no windows are
+# seen. They only use a temporary folder, with keys made for the test and copies of KeePass with settings of their own.
+# If something fails, that folder is kept. Needs Windows PowerShell.
 param(
-    [string]$Only = '*',                   # The names of the tests to run, such as "dialog passphrase*".
+    [string]$Only = '*',                   # The names of the tests to run, such as "dialog passphrase*" or "save *".
     [string]$KeePassDir = $env:KeePassDir, # Or else the KeePass that the build downloads.
-    [int]$Parallel = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount / 2))
+    [int]$Parallel = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount / 2)),
+    [switch]$NoFileTransactions            # Turns off the option "Use file transactions for writing databases".
 )
 
 Set-StrictMode -Version 2
@@ -31,6 +33,7 @@ if (-not $KeePassDir) {
 
 Invoke-Build "$PSScriptRoot\Tests.slnx" $KeePassDir
 
+$package = "$repository\KeePassagePlugin\bin\package\KeePassage"
 $hiddenRun = "$PSScriptRoot\HiddenRun\bin\Release\net48\HiddenRun.exe"
 $dialogTests = "$PSScriptRoot\DialogTests\bin\Release\net48\DialogTests.exe"
 $root = Join-Path ([IO.Path]::GetTempPath()) ('KeePassageTests-' + [Guid]::NewGuid())
@@ -49,10 +52,37 @@ function Start-DialogTest([string]$Group) {
     return Start-Hidden $hiddenRun @($timeout, $dialogTests, $Group, $folder)
 }
 
+function Start-SaveTest([string]$Group) {
+    $keePass = "$folder\KeePass"
+    $null = New-Item -ItemType Directory "$keePass\Plugins", "$folder\files"
+    Get-ChildItem $KeePassDir -Exclude 'Plugins', '*.config.xml' | Copy-Item -Destination $keePass -Recurse
+    Copy-Item $package "$keePass\Plugins" -Recurse
+    # KeePass only loads a plugin if it can find the DLLs that it uses, and this one uses the plugin's AgeSharp.dll.
+    Copy-Item "$PSScriptRoot\SaveTests\bin\Release\net48\SaveTests.dll" "$keePass\Plugins\KeePassage"
+    Set-Content "$keePass\KeePass.config.xml" -Encoding UTF8 @"
+<?xml version="1.0" encoding="utf-8"?>
+<Configuration>
+  <Meta><PreferUserConfiguration>false</PreferUserConfiguration></Meta>
+  <Application><Start>
+    <CheckForUpdate>false</CheckForUpdate>
+    <CheckForUpdateConfigured>true</CheckForUpdateConfigured>
+    <OpenLastFile>false</OpenLastFile>
+  </Start><UseTransactedFileWrites>$("$(-not $NoFileTransactions)".ToLower())</UseTransactedFileWrites></Application>
+  <Integration><LimitToSingleInstance>false</LimitToSingleInstance></Integration>
+</Configuration>
+"@
+    $env:SAVETESTS_GROUP = $Group
+    $env:SAVETESTS_FOLDER = "$folder\files"
+    return Start-Hidden $hiddenRun @($timeout, "$keePass\KeePass.exe", "-cfg-local:$keePass\KeePass.config.xml")
+}
+
 $passed = $false
 
 try {
     $tests = @(
+        foreach ($group in 'synchronize', 'save') {
+            @{ Name = "save $group"; Start = 'Start-SaveTest'; Arguments = @($group) }
+        }
         foreach ($group in & $dialogTests list) {
             @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
         }
@@ -78,7 +108,9 @@ try {
 
         foreach ($test in @($running | Where-Object { $_.Process.HasExited })) {
             $running = @($running | Where-Object { $_ -ne $test })
-            $log = @(Get-Content "$($test.Folder)\results.log" -Encoding UTF8)
+            $logPath = 'files\results.log', 'results.log' | ForEach-Object { "$($test.Folder)\$_" } |
+                Where-Object { Test-Path $_ } | Select-Object -First 1
+            $log = @(Get-Content $logPath -Encoding UTF8)
             $ok = @($log -match '^\s*ok ').Count
             $checks += $ok
 
@@ -95,6 +127,8 @@ try {
     $passed = $failed -eq 0
 }
 finally {
+    Remove-Item Env:\SAVETESTS_* -ErrorAction SilentlyContinue
+
     if ($passed) { Remove-Item -Recurse -Force $root }
     else { Write-Host "The files are in $root" }
 }

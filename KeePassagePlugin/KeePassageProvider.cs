@@ -1,9 +1,9 @@
-using KeePass.Plugins;
 using KeePassagePlugin.Forms;
 using KeePassLib;
 using KeePassLib.Keys;
 using KeePassLib.Utility;
 using System;
+using System.Collections.Generic;
 
 namespace KeePassagePlugin
 {
@@ -11,15 +11,12 @@ namespace KeePassagePlugin
     {
         const string keyDotAgeFieldName = "key.age";
 
-        readonly IPluginHost host;
-        byte[] keyDotAge;
+        // Keys created by GetKey that have not yet been written to a database header. Each is matched to
+        // the database being saved by its master key, not by which document happens to be active, so the
+        // encrypted key can never be written into the wrong database.
+        readonly List<KeyCreationFormResult> pendingKeys = new List<KeyCreationFormResult>();
 
         public override string Name => "age";
-
-        public KeePassageProvider(IPluginHost host)
-        {
-            this.host = host ?? throw new ArgumentNullException(nameof(host));
-        }
 
         public override byte[] GetKey(KeyProviderQueryContext ctx)
         {
@@ -33,8 +30,9 @@ namespace KeePassagePlugin
                     return null;
                 }
 
-                keyDotAge = result.EncryptedMasterKey;
-                return result.MasterKey;
+                pendingKeys.Add(result);
+                // Return a copy, since the caller may zero the array it receives.
+                return (byte[])result.MasterKey.Clone();
             }
             else
             {
@@ -67,16 +65,43 @@ namespace KeePassagePlugin
 
         public override bool GetKeyMightShowGui => true;
 
-        public void SaveIfNeeded()
+        /// <summary>
+        /// Puts the encrypted key of a master key that has just been created in the database that is about to be
+        /// saved with it.
+        /// </summary>
+        public void AttachPendingKey(PwDatabase database)
         {
-            if (keyDotAge == null)
+            if (pendingKeys.Count == 0 || database == null || database.MasterKey == null)
             {
                 return;
             }
 
-            PwDatabase database = host.Database;
-            database.PublicCustomData.SetByteArray(keyDotAgeFieldName, keyDotAge);
-            keyDotAge = null;
+            KcpCustomKey customKey = database.MasterKey.GetUserKey(typeof(KcpCustomKey)) as KcpCustomKey;
+
+            if (customKey == null || customKey.Name != Name)
+            {
+                return;
+            }
+
+            byte[] keyData = customKey.KeyData.ReadData();
+
+            try
+            {
+                KeyCreationFormResult match = pendingKeys.Find(p => MemUtil.ArraysEqual(p.MasterKey, keyData));
+
+                if (match == null)
+                {
+                    return;
+                }
+
+                database.PublicCustomData.SetByteArray(keyDotAgeFieldName, match.EncryptedMasterKey);
+                pendingKeys.Remove(match);
+                MemUtil.ZeroByteArray(match.MasterKey);
+            }
+            finally
+            {
+                MemUtil.ZeroByteArray(keyData);
+            }
         }
     }
 }

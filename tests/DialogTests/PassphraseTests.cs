@@ -9,7 +9,6 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.Serialization;
 using System.Windows.Forms;
 using static DialogTests.Driver;
 using static DialogTests.Results;
@@ -101,9 +100,7 @@ namespace DialogTests
             database.Close();
 
             Expect(1);
-            // Without its constructor, which needs KeePass.
-            var provider = (KeePassageProvider)FormatterServices.GetUninitializedObject(typeof(KeePassageProvider));
-            byte[] key = provider.GetKey(new KeyProviderQueryContext(file, false, false));
+            byte[] key = new KeePassageProvider().GetKey(new KeyProviderQueryContext(file, false, false));
             Check("a database without an age key: the user is told", key == null &&
                 Saw("does not contain an age-encrypted key"));
         }

@@ -1,4 +1,5 @@
 <Solution>
   <Project Path="DialogTests/DialogTests.csproj" />
   <Project Path="HiddenRun/HiddenRun.csproj" />
+  <Project Path="SaveTests/SaveTests.csproj" />
 </Solution>

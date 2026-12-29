@@ -1,0 +1,167 @@
+using KeePass.DataExchange;
+using KeePass.Forms;
+using KeePassLib;
+using KeePassLib.Keys;
+using KeePassLib.Serialization;
+using System;
+using System.IO;
+using System.Linq;
+
+namespace SaveTests
+{
+    /// <summary>Database files, and what the user does with them in KeePass.</summary>
+    static class Databases
+    {
+        const string keyDotAgeField = "key.age";
+
+        static string folder;
+
+        public static MainForm MainWindow { get; private set; }
+
+        public static void Initialize(MainForm mainForm, string testFolder)
+        {
+            MainWindow = mainForm;
+            folder = testFolder;
+        }
+
+        // ---- Keys ----
+
+        public static CompositeKey Key(params IUserKey[] userKeys)
+        {
+            CompositeKey key = new CompositeKey();
+
+            foreach (IUserKey userKey in userKeys)
+            {
+                key.AddUserKey(userKey);
+            }
+
+            return key;
+        }
+
+        public static CompositeKey Password()
+        {
+            return Key(new KcpPassword("p"));
+        }
+
+        // ---- Files, without KeePass's window or the plugin ----
+
+        public static string PathOf(string name)
+        {
+            return Path.Combine(folder, name + ".kdbx");
+        }
+
+        /// <summary>Writes a database file.</summary>
+        /// <param name="name">Its name, without an extension.</param>
+        /// <param name="key">Its master key.</param>
+        /// <param name="ageKey">The key whose key.age to put in it, or null.</param>
+        /// <param name="settingsAge">When its settings were last changed, in days. When databases are synchronized, the
+        /// newer settings win, and what plugins store is among them.</param>
+        public static string Write(string name, CompositeKey key, AgeKey ageKey = null, int settingsAge = 0)
+        {
+            PwDatabase database = new PwDatabase();
+            database.New(IOConnectionInfo.FromPath(PathOf(name)), key);
+            database.RootGroup.AddEntry(new PwEntry(true, true), true);
+
+            if (ageKey != null)
+            {
+                database.PublicCustomData.SetByteArray(keyDotAgeField, ageKey.KeyDotAge);
+            }
+
+            database.SettingsChanged = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(settingsAge);
+            database.Save(null);
+            database.Close();
+            return PathOf(name);
+        }
+
+        /// <summary>Writes a database file whose master key is an age key.</summary>
+        public static string Write(string name, AgeKey key, int settingsAge = 0)
+        {
+            return Write(name, key.CompositeKey, key, settingsAge);
+        }
+
+        /// <summary>Returns the key.age in a database file, or null.</summary>
+        public static byte[] ReadKeyDotAge(string path)
+        {
+            return PwDatabase.LoadHeader(IOConnectionInfo.FromPath(path)).PublicCustomData
+                .GetByteArray(keyDotAgeField);
+        }
+
+        public static bool Opens(string path, CompositeKey key)
+        {
+            PwDatabase database = new PwDatabase();
+
+            try
+            {
+                database.Open(IOConnectionInfo.FromPath(path), key, null);
+                return true;
+            }
+            catch (InvalidCompositeKeyException)
+            {
+                return false;
+            }
+            finally
+            {
+                database.Close();
+            }
+        }
+
+        // ---- What the user does in KeePass ----
+
+        public static PwDatabase Open(string path, CompositeKey key)
+        {
+            MainWindow.OpenDatabase(IOConnectionInfo.FromPath(path), key, true);
+            PwDatabase database = MainWindow.ActiveDatabase;
+
+            if (!database.IsOpen || database.IOConnectionInfo.Path != path)
+            {
+                throw new InvalidOperationException(path + " wasn't opened.");
+            }
+
+            return database;
+        }
+
+        public static void CloseAll()
+        {
+            foreach (PwDatabase database in MainWindow.DocumentManager.GetOpenDatabases())
+            {
+                database.Modified = false;
+                MainWindow.DocumentManager.ActiveDatabase = database;
+                typeof(MainForm).GetMethod("CloseDocument", KeePassage.AnyMember)
+                    .Invoke(MainWindow, new object[] { null, false, false, false, true });
+            }
+
+            KeePassage.PendingKeys.Clear();
+        }
+
+        /// <summary>Does what File > Change Master Key does once its dialog is closed with OK.</summary>
+        public static void ChangeKey(PwDatabase database, CompositeKey key)
+        {
+            database.MasterKey = key;
+            database.MasterKeyChanged = DateTime.UtcNow;
+            database.Modified = true;
+            KeePassage.Raise("MasterKeyChanged", new MasterKeyChangedEventArgs(database));
+        }
+
+        /// <summary>Changes the master key to a new age key, which isn't in the file until the database is saved.
+        /// </summary>
+        public static AgeKey ChangeToNewAgeKey(PwDatabase database)
+        {
+            AgeKey key = AgeKey.CreatePending();
+            ChangeKey(database, key.CompositeKey);
+            return key;
+        }
+
+        /// <summary>Returns whether the database was saved.</summary>
+        public static bool Save(PwDatabase database)
+        {
+            MainWindow.SaveDatabase(database, null);
+            return !database.Modified;
+        }
+
+        /// <summary>Returns whether it worked, or null if there was nothing to do.</summary>
+        public static bool? Synchronize(PwDatabase database, string path)
+        {
+            return ImportUtil.Synchronize(database, MainWindow, IOConnectionInfo.FromPath(path), false, MainWindow);
+        }
+    }
+}

@@ -1,6 +1,5 @@
-using KeePass.Ecas;
+using KeePass.Forms;
 using KeePass.Plugins;
-using KeePassLib;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -18,14 +17,8 @@ namespace KeePassagePlugin
                 .Select(attribute => attribute.Value),
             StringComparer.OrdinalIgnoreCase);
 
+        IPluginHost host;
         KeePassageProvider provider;
-
-        static class EcasEventIDs
-        {
-            public static readonly PwUuid SavingDatabaseFile = new PwUuid(new byte[] {
-                0x95, 0xC1, 0xA6, 0xFD, 0x72, 0x7C, 0x40, 0xC7, 0xA2, 0xF9, 0x5B, 0x0F, 0xA0, 0x99, 0x63, 0x1C
-            });
-        }
 
         public KeePassagePluginExt()
         {
@@ -41,11 +34,25 @@ namespace KeePassagePlugin
                 return false;
             }
 
-            provider = new KeePassageProvider(host);
+            this.host = host;
+            provider = new KeePassageProvider();
             host.KeyProviderPool.Add(provider);
-            host.TriggerSystem.Enabled = true;
-            host.TriggerSystem.RaisingEvent += TriggerSystem_RaisingEvent;
+            host.MainWindow.FileSaving += MainWindow_FileSaving;
             return true;
+        }
+
+        public override void Terminate()
+        {
+            if (host == null)
+            {
+                return;
+            }
+
+            host.MainWindow.FileSaving -= MainWindow_FileSaving;
+            host.KeyProviderPool.Remove(provider);
+            AppDomain.CurrentDomain.AssemblyResolve -= CurrentDomain_AssemblyResolve;
+            provider = null;
+            host = null;
         }
 
         static string GetAssemblyDirectory()
@@ -68,17 +75,14 @@ namespace KeePassagePlugin
                 : null;
         }
 
-        void TriggerSystem_RaisingEvent(object sender, EcasRaisingEventArgs e)
+        void MainWindow_FileSaving(object sender, FileSavingEventArgs e)
         {
             if (provider == null)
             {
                 throw new InvalidOperationException();
             }
 
-            if (EcasEventIDs.SavingDatabaseFile.Equals(e.Event.Type))
-            {
-                provider.SaveIfNeeded();
-            }
+            provider.AttachPendingKey(e.Database);
         }
     }
 }
