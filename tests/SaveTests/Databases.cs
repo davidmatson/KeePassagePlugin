@@ -6,6 +6,7 @@ using KeePassLib.Serialization;
 using System;
 using System.IO;
 using System.Linq;
+using System.Text;
 
 namespace SaveTests
 {
@@ -41,6 +42,14 @@ namespace SaveTests
         public static CompositeKey Password()
         {
             return Key(new KcpPassword("p"));
+        }
+
+        /// <summary>Writes a key file. Returns the key that it gives.</summary>
+        public static CompositeKey KeyFile(string name, byte[] content = null)
+        {
+            string path = Path.Combine(folder, name + ".key");
+            File.WriteAllBytes(path, content ?? Encoding.UTF8.GetBytes("some key file"));
+            return Key(new KcpKeyFile(path));
         }
 
         // ---- Files, without KeePass's window or the plugin ----
@@ -105,6 +114,12 @@ namespace SaveTests
             }
         }
 
+        /// <summary>Returns whether a file opens with a key that isn't age's, and has no key.age.</summary>
+        public static bool OpensWithoutAge(string path, CompositeKey key)
+        {
+            return ReadKeyDotAge(path) == null && Opens(path, key);
+        }
+
         // ---- What the user does in KeePass ----
 
         public static PwDatabase Open(string path, CompositeKey key)
@@ -156,6 +171,13 @@ namespace SaveTests
         {
             MainWindow.SaveDatabase(database, null);
             return !database.Modified;
+        }
+
+        /// <summary>Does what File > Save As > Save Copy to File does.</summary>
+        public static string SaveCopy(PwDatabase database, string name)
+        {
+            MainWindow.SaveDatabaseAs(database, IOConnectionInfo.FromPath(PathOf(name)), false, null, true);
+            return PathOf(name);
         }
 
         /// <summary>Returns whether it worked, or null if there was nothing to do.</summary>

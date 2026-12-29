@@ -38,6 +38,7 @@ namespace KeePassagePlugin
             provider = new KeePassageProvider();
             host.KeyProviderPool.Add(provider);
             host.MainWindow.FileSaving += MainWindow_FileSaving;
+            host.MainWindow.MasterKeyChanged += MainWindow_MasterKeyChanged;
             return true;
         }
 
@@ -49,6 +50,7 @@ namespace KeePassagePlugin
             }
 
             host.MainWindow.FileSaving -= MainWindow_FileSaving;
+            host.MainWindow.MasterKeyChanged -= MainWindow_MasterKeyChanged;
             host.KeyProviderPool.Remove(provider);
             AppDomain.CurrentDomain.AssemblyResolve -= CurrentDomain_AssemblyResolve;
             provider = null;
@@ -83,6 +85,13 @@ namespace KeePassagePlugin
             }
 
             provider.AttachPendingKey(e.Database);
+            provider.RemoveStaleKey(e.Database, masterKeyChosen: false);
+        }
+
+        void MainWindow_MasterKeyChanged(object sender, MasterKeyChangedEventArgs e)
+        {
+            // Only in memory: the file keeps its key until the database is saved.
+            provider.RemoveStaleKey(e.Database, masterKeyChosen: true);
         }
     }
 }

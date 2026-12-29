@@ -12,7 +12,8 @@ namespace SaveTests
     {
         public static Action[] All => new Action[]
         {
-            OtherHasOldAgeKey, OtherHasOldPassword, OtherHasNewKey, SameKey, FileChangedOnDisk,
+            OtherHasOldAgeKey, OtherHasOldPassword, OtherHasNewKey, SameKey, AgeToPassword, LeftoverKeyDotAge,
+            FileChangedOnDisk,
         };
 
         static string Describe(int settingsAge)
@@ -86,6 +87,27 @@ namespace SaveTests
                     key.Opens(otherPath));
                 CloseAll();
             }
+        }
+
+        static void AgeToPassword()
+        {
+            AgeKey key = new AgeKey();
+            string path = Write("to-password", key);
+            string otherPath = Write("to-password-other", Password(), settingsAge: 1);
+            PwDatabase database = Open(path, key.CompositeKey);
+            ChangeKey(database, Password());
+            Check("age to password not saved yet: neither file has a key.age then",
+                Synchronize(database, otherPath) == true && OpensWithoutAge(path, Password()) &&
+                OpensWithoutAge(otherPath, Password()));
+        }
+
+        static void LeftoverKeyDotAge()
+        {
+            string path = Write("leftover", Password());
+            string otherPath = Write("leftover-other", Password(), new AgeKey(), 1);
+            Check("password databases, the other with a leftover key.age: neither has one then",
+                Synchronize(Open(path, Password()), otherPath) == true && OpensWithoutAge(path, Password()) &&
+                OpensWithoutAge(otherPath, Password()));
         }
 
         static void FileChangedOnDisk()

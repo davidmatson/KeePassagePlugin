@@ -4,6 +4,7 @@ using KeePassLib.Keys;
 using KeePassLib.Utility;
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace KeePassagePlugin
 {
@@ -102,6 +103,37 @@ namespace KeePassagePlugin
             {
                 MemUtil.ZeroByteArray(keyData);
             }
+        }
+
+        /// <summary>
+        /// Deletes the encrypted age key from a database whose master key no longer has one. It can also have come from
+        /// another database, since KeePass copies it when it merges that database into this one.
+        /// </summary>
+        /// <param name="database">The database.</param>
+        /// <param name="masterKeyChosen">Whether the user has just chosen the master key, rather than opened the
+        /// database with it.</param>
+        public void RemoveStaleKey(PwDatabase database, bool masterKeyChosen)
+        {
+            if (database == null || database.MasterKey == null)
+            {
+                return;
+            }
+
+            List<IUserKey> userKeys = database.MasterKey.UserKeys.ToList();
+
+            if (userKeys.Any(key => key is KcpCustomKey customKey && customKey.Name == Name))
+            {
+                return;
+            }
+
+            // An age key, once decrypted, also opens its database as a key file on its own. That looks like any
+            // other key file, and deleting the encrypted key then would lock out whoever has only that.
+            if (!masterKeyChosen && userKeys.Count == 1 && !(userKeys[0] is KcpPassword))
+            {
+                return;
+            }
+
+            database.PublicCustomData.Remove(keyDotAgeFieldName);
         }
     }
 }
