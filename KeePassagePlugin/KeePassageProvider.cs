@@ -1,6 +1,7 @@
 using KeePassagePlugin.Forms;
 using KeePassLib;
 using KeePassLib.Keys;
+using KeePassLib.Serialization;
 using KeePassLib.Utility;
 using System;
 using System.Collections.Generic;
@@ -29,6 +30,7 @@ namespace KeePassagePlugin
                     return null;
                 }
 
+                result.File = ctx.DatabaseIOInfo;
                 pendingKeys.Add(result);
                 // Return a copy, since the caller may zero the array it receives.
                 return (byte[])result.MasterKey.Clone();
@@ -70,6 +72,23 @@ namespace KeePassagePlugin
         /// </summary>
         public void AttachPendingKey(PwDatabase database)
         {
+            AttachKey(database, key => true);
+        }
+
+        /// <summary>
+        /// The same for a file that isn't the database's own but a copy, exported with a master key created for it.
+        /// KeePass only gives the database that master key while it exports.
+        /// </summary>
+        /// <param name="database">The database.</param>
+        /// <param name="file">The file that is about to be written, which may be any.</param>
+        public void AttachExportedKey(PwDatabase database, IOConnectionInfo file)
+        {
+            AttachKey(database,
+                key => string.Equals(key.File?.Path, file.Path, StringComparison.OrdinalIgnoreCase));
+        }
+
+        void AttachKey(PwDatabase database, Predicate<KeyCreationFormResult> isCandidate)
+        {
             if (pendingKeys.Count == 0 || database == null || database.MasterKey == null)
             {
                 return;
@@ -86,7 +105,8 @@ namespace KeePassagePlugin
 
             try
             {
-                KeyCreationFormResult match = pendingKeys.Find(p => MemUtil.ArraysEqual(p.MasterKey, keyData));
+                KeyCreationFormResult match = pendingKeys.Find(p => isCandidate(p) &&
+                    MemUtil.ArraysEqual(p.MasterKey, keyData));
 
                 if (match == null)
                 {

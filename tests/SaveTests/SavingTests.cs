@@ -14,7 +14,7 @@ namespace SaveTests
         public static Action[] All => new Action[]
         {
             AgeToPassword, LeftoverKeyDotAge, AgeToKeyFile, DecryptedKeyAsKeyFile, SameKey, AgeToAge,
-            AgeToPasswordToAge, Copy, AnotherDatabaseFirst,
+            AgeToPasswordToAge, Copy, AnotherDatabaseFirst, UnrelatedFile,
         };
 
         static void AgeToPassword()
@@ -111,6 +111,22 @@ namespace SaveTests
                 otherKey.Opens(otherPath) && oldKey.Opens(path) && KeePassage.PendingKeys.Count == 1);
             Check("  and then the first gets its new one",
                 Save(database) && newKey.Opens(path) && otherKey.Opens(otherPath));
+        }
+
+        static void UnrelatedFile()
+        {
+            AgeKey oldKey = new AgeKey();
+            string path = Write("changed", oldKey);
+            PwDatabase database = Open(path, oldKey.CompositeKey);
+            AgeKey newKey = ChangeToNewAgeKey(database, path);
+
+            using (KeePassLib.Serialization.IOConnection.OpenWrite(
+                KeePassLib.Serialization.IOConnectionInfo.FromPath(PathOf("unrelated"))))
+            {
+            }
+
+            Check("writing an unrelated file leaves the new key for the save", KeePassage.PendingKeys.Count == 1 &&
+                Save(database) && KeePassage.PendingKeys.Count == 0 && newKey.Opens(path));
         }
     }
 }

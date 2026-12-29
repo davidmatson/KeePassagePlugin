@@ -1,5 +1,6 @@
 using KeePassLib;
 using KeePassLib.Keys;
+using KeePassLib.Serialization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -11,10 +12,13 @@ using static SaveTests.Results;
 
 namespace SaveTests
 {
-    /// <summary>File > Export, whose copy keeps the database's master key.</summary>
+    /// <summary>File > Export, whose copy can keep the database's master key or have one of its own.</summary>
     static class ExportingTests
     {
-        public static Action[] All => new Action[] { AfterImporting, OthersAfterImporting };
+        public static Action[] All => new Action[]
+        {
+            AfterImporting, OthersAfterImporting, CopyWithNewKey, OthersWithNewKey,
+        };
 
         /// <summary>Imports with KeePass's own trigger action, which updates its window as the menu does.</summary>
         static void ImportAnother(PwDatabase database, string name)
@@ -69,6 +73,55 @@ namespace SaveTests
             ImportAnother(database, "decrypted");
             Check("opened with the decrypted key.age as a key file, import, export: the copy opens with age",
                 key.Opens(Export(database, "decrypted-copy")));
+        }
+
+        static void CopyWithNewKey()
+        {
+            AgeKey key = new AgeKey();
+            string path = Write("own", key);
+            byte[] before = File.ReadAllBytes(path);
+            string copy = PathOf("own-copy");
+            PwDatabase database = Open(path, key.CompositeKey);
+            AgeKey copyKey = AgeKey.CreatePending(copy);
+            ExportWithKey(database, copyKey, copy);
+            Check("export with a new age key for the copy: only that opens the copy",
+                copyKey.Opens(copy) && !key.Opens(copy) && PendingKeys.Count == 0);
+            Check("  the database's file is untouched", File.ReadAllBytes(path).SequenceEqual(before));
+            Check("  another export, with the current key, opens with that", key.Opens(Export(database, "own-again")));
+            Check("  and the database is saved with its own key.age", Save(database) && key.Opens(path) &&
+                key.IsIn(path));
+
+            CompositeKey ownKey = database.MasterKey;
+            database.MasterKey = AgeKey.CreatePending(copy).CompositeKey;
+
+            using (IOConnection.OpenWrite(IOConnectionInfo.FromPath(copy)))
+            {
+            }
+
+            database.MasterKey = ownKey;
+            Check("  also if it is saved before KeePass has updated its window", Save(database) && key.Opens(path));
+        }
+
+        static void OthersWithNewKey()
+        {
+            string path = Write("other", Password());
+            string copy = PathOf("other-copy");
+            PwDatabase database = Open(path, Password());
+            AgeKey copyKey = AgeKey.CreatePending(copy);
+            ExportWithKey(database, copyKey, copy);
+            Check("password database, exported with a new age key: the copy opens with that", copyKey.Opens(copy));
+            Check("  and the database gets no key.age, whether exported or saved",
+                OpensWithoutAge(Export(database, "other-again"), Password()) && Save(database) &&
+                OpensWithoutAge(path, Password()));
+
+            CompositeKey keyFile = KeyFile("other");
+            path = Write("other-key-file", keyFile);
+            copy = PathOf("other-key-file-copy");
+            database = Open(path, keyFile);
+            copyKey = AgeKey.CreatePending(copy);
+            ExportWithKey(database, copyKey, copy);
+            Check("and so for a key file database", copyKey.Opens(copy) && Save(database) &&
+                OpensWithoutAge(path, keyFile));
         }
     }
 }

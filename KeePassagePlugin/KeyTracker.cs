@@ -57,7 +57,7 @@ namespace KeePassagePlugin
         {
             // KeePass raises no event for importing or exporting, but it always updates its window after importing
             // into the active database. Without this, File > Export would write the imported database's key.age until
-            // the database is saved.
+            // the database is saved. It does so after exporting too, which may have attached the exported copy's.
             PwDatabase database = host.MainWindow.ActiveDatabase;
 
             if (database != null && database.IsOpen)
@@ -67,8 +67,8 @@ namespace KeePassagePlugin
         }
 
         /// <summary>
-        /// Puts a database's own key.age back if importing has replaced it with another database's, with which this one
-        /// couldn't be opened. Call this before a new master key's key.age is attached.
+        /// Puts a database's own key.age back if importing has replaced it with another database's, or exporting with
+        /// a copy's, with which this one couldn't be opened. Call this before a new master key's key.age is attached.
         /// </summary>
         public void RestoreKey(PwDatabase database)
         {

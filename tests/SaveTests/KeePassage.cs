@@ -35,6 +35,11 @@ namespace SaveTests
             return instance.GetType().GetField(name, AnyMember).GetValue(instance);
         }
 
+        public static void SetField(object instance, string name, object value)
+        {
+            instance.GetType().GetField(name, AnyMember).SetValue(instance, value);
+        }
+
         /// <summary>Raises one of the main window's events, as KeePass does.</summary>
         public static void Raise(string name, EventArgs e)
         {

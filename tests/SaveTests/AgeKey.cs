@@ -1,5 +1,6 @@
 using AgeSharp;
 using KeePassLib.Keys;
+using KeePassLib.Serialization;
 using System;
 using System.Linq;
 
@@ -28,9 +29,16 @@ namespace SaveTests
         public CompositeKey CompositeKey { get; }
 
         /// <summary>Makes a key that was just created with the plugin's dialog, and isn't in a file yet.</summary>
-        public static AgeKey CreatePending()
+        /// <param name="path">The database file that it was created for, or null for one that isn't known.</param>
+        public static AgeKey CreatePending(string path = null)
         {
             AgeKey key = new AgeKey();
+
+            if (path != null)
+            {
+                KeePassage.SetField(key.result, "File", IOConnectionInfo.FromPath(path));
+            }
+
             KeePassage.PendingKeys.Add(key.result);
             return key;
         }

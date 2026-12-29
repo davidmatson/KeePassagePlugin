@@ -1,5 +1,7 @@
 using KeePass.Forms;
 using KeePass.Plugins;
+using KeePassLib;
+using KeePassLib.Serialization;
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -40,6 +42,7 @@ namespace KeePassagePlugin
             host.KeyProviderPool.Add(provider);
             host.MainWindow.FileSaving += MainWindow_FileSaving;
             host.MainWindow.MasterKeyChanged += MainWindow_MasterKeyChanged;
+            IOConnection.IOAccessPre += IOConnection_IOAccessPre;
             keyTracker = new KeyTracker(host, provider.Name);
             return true;
         }
@@ -54,6 +57,7 @@ namespace KeePassagePlugin
             keyTracker.Detach();
             host.MainWindow.FileSaving -= MainWindow_FileSaving;
             host.MainWindow.MasterKeyChanged -= MainWindow_MasterKeyChanged;
+            IOConnection.IOAccessPre -= IOConnection_IOAccessPre;
             host.KeyProviderPool.Remove(provider);
             AppDomain.CurrentDomain.AssemblyResolve -= CurrentDomain_AssemblyResolve;
             keyTracker = null;
@@ -92,6 +96,16 @@ namespace KeePassagePlugin
             provider.AttachPendingKey(e.Database);
             provider.RemoveStaleKey(e.Database, masterKeyChosen: false);
             keyTracker.RememberKey(e.Database);
+        }
+
+        void IOConnection_IOAccessPre(object sender, IOAccessEventArgs e)
+        {
+            // The only event between File > Export asking for the copy's own master key and writing the copy. It is
+            // raised for every file that KeePass writes, on any thread, but exporting is on the main window's.
+            if (e.Type == IOAccessType.Write && !host.MainWindow.InvokeRequired)
+            {
+                provider.AttachExportedKey(host.MainWindow.ActiveDatabase, e.IOConnectionInfo);
+            }
         }
 
         void MainWindow_MasterKeyChanged(object sender, MasterKeyChangedEventArgs e)

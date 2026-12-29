@@ -161,9 +161,9 @@ namespace SaveTests
 
         /// <summary>Changes the master key to a new age key, which isn't in the file until the database is saved.
         /// </summary>
-        public static AgeKey ChangeToNewAgeKey(PwDatabase database)
+        public static AgeKey ChangeToNewAgeKey(PwDatabase database, string path = null)
         {
-            AgeKey key = AgeKey.CreatePending();
+            AgeKey key = AgeKey.CreatePending(path);
             ChangeKey(database, key.CompositeKey);
             return key;
         }
@@ -200,11 +200,39 @@ namespace SaveTests
             // Not through ExportUtil, which first asks for the current master key in a dialog.
             using (Stream stream = File.Create(PathOf(name)))
             {
-                KeePass.Program.FileFormatPool.Find(Format)
-                    .Export(new PwExportInfo(database.RootGroup, database), stream, new NullStatusLogger());
+                Export(database, stream);
             }
 
             return PathOf(name);
+        }
+
+        /// <summary>
+        /// Does what File > Export does for a copy with a master key of its own, once the dialogs have given it one.
+        /// </summary>
+        public static void ExportWithKey(PwDatabase database, AgeKey key, string path)
+        {
+            CompositeKey ownKey = database.MasterKey;
+            database.MasterKey = key.CompositeKey;
+
+            try
+            {
+                using (Stream stream = IOConnection.OpenWrite(IOConnectionInfo.FromPath(path)))
+                {
+                    Export(database, stream);
+                }
+            }
+            finally
+            {
+                database.MasterKey = ownKey;
+            }
+
+            UpdateWindow(isModified: false);
+        }
+
+        static void Export(PwDatabase database, Stream stream)
+        {
+            KeePass.Program.FileFormatPool.Find(Format)
+                .Export(new PwExportInfo(database.RootGroup, database), stream, new NullStatusLogger());
         }
     }
 }
