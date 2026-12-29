@@ -7,17 +7,46 @@
     <Company>David Matson</Company>
   </PropertyGroup>
 
+  <!-- The build uses KeePass's official portable version, which it downloads once and checks. A plugin works with the
+       KeePass it was built against and later ones. To move to another version, change both of these; the hashes are at
+       https://keepass.info/integrity.html -->
+  <PropertyGroup>
+    <KeePassVersion>2.61</KeePassVersion>
+    <KeePassSha256>BD8FE3E19198FF18DAA4D338D008B582E1BF1B00742BA81783FAC5DD4877CFD9</KeePassSha256>
+    <PortableKeePassDir>$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)\..\.keepass\KeePass-$(KeePassVersion)'))</PortableKeePassDir>
+  </PropertyGroup>
+
+  <!-- To use an installed KeePass instead, set KeePassDir to its folder, with -p:KeePassDir=... or an environment
+       variable of that name. -->
+  <PropertyGroup>
+    <ReferenceKeePassDir>$(KeePassDir)</ReferenceKeePassDir>
+    <ReferenceKeePassDir Condition="'$(KeePassDir)' == ''">$(PortableKeePassDir)</ReferenceKeePassDir>
+  </PropertyGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\AgeSharpNetStandard\Age\Age.csproj" />
   </ItemGroup>
 
   <ItemGroup>
     <Reference Include="KeePass">
-      <HintPath>..\..\..\..\..\..\Program Files\KeePass\KeePass.exe</HintPath>
+      <HintPath>$(ReferenceKeePassDir)\KeePass.exe</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
+
+  <Target Name="GetPortableKeePass" Condition="!Exists('$(PortableKeePassDir)\KeePass.exe')">
+    <DownloadFile SourceUrl="https://downloads.sourceforge.net/project/keepass/KeePass%25202.x/$(KeePassVersion)/KeePass-$(KeePassVersion).zip"
+                  DestinationFolder="$(PortableKeePassDir)\.." DestinationFileName="KeePass-$(KeePassVersion).zip" Retries="3" />
+    <VerifyFileHash File="$(PortableKeePassDir).zip" Hash="$(KeePassSha256)" />
+    <Unzip SourceFiles="$(PortableKeePassDir).zip" DestinationFolder="$(PortableKeePassDir)" />
+  </Target>
+
+  <Target Name="FindKeePass" BeforeTargets="ResolveAssemblyReferences">
+    <CallTarget Targets="GetPortableKeePass" Condition="'$(KeePassDir)' == ''" />
+    <Error Condition="!Exists('$(ReferenceKeePassDir)\KeePass.exe')"
+           Text="KeePass.exe is not in '$(ReferenceKeePassDir)', which KeePassDir names." />
+  </Target>
 
   <!-- Records the name of each DLL that ships beside the plugin, for KeePassagePluginExt's assembly resolving. -->
   <Target Name="RecordShippedAssemblies" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveAssemblyReferences">
@@ -25,6 +54,60 @@
       <ShippedAssembly Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
       <AssemblyMetadata Include="ShippedAssembly" Value="%(ShippedAssembly.Filename)" />
     </ItemGroup>
+  </Target>
+
+  <Target Name="SetPackagePaths">
+    <PropertyGroup>
+      <PackageRoot>$(MSBuildProjectDirectory)\bin\package\</PackageRoot>
+      <PackageDir>$(PackageRoot)KeePassage\</PackageDir>
+      <PackageZip>$(MSBuildProjectDirectory)\bin\KeePassage.zip</PackageZip>
+    </PropertyGroup>
+  </Target>
+
+  <!-- Every Release build makes bin\package\KeePassage, the folder that goes in KeePass's Plugins folder, and
+       bin\KeePassage.zip, which holds that folder. They have only the plugin and the DLLs it knows it ships. -->
+  <Target Name="PackagePlugin" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'"
+          DependsOnTargets="SetPackagePaths;RecordShippedAssemblies">
+    <RemoveDir Directories="$(PackageRoot)" />
+    <Copy SourceFiles="@(IntermediateAssembly->'%(FullPath)');@(ShippedAssembly)" DestinationFolder="$(PackageDir)" />
+    <ZipDirectory SourceDirectory="$(PackageRoot)" DestinationFile="$(PackageZip)" Overwrite="true" />
+    <Message Importance="high" Text="Packaged $(PackageDir) and $(PackageZip)" />
+  </Target>
+
+  <!-- Copies the package into the Plugins folder of the KeePass in KeePassDir, or else in Program Files. It doesn't
+       build, so only this needs an administrator's prompt: dotnet msbuild KeePassagePlugin -t:InstallPlugin -->
+  <Target Name="InstallPlugin" DependsOnTargets="SetPackagePaths">
+    <PropertyGroup>
+      <InstallKeePassDir>$(KeePassDir)</InstallKeePassDir>
+      <!-- ProgramW6432 is the 64-bit Program Files, even in a 32-bit MSBuild. -->
+      <InstallKeePassDir Condition="'$(InstallKeePassDir)' == ''">$(ProgramW6432)\KeePass</InstallKeePassDir>
+      <InstallDir>$(InstallKeePassDir)\Plugins\KeePassage\</InstallDir>
+    </PropertyGroup>
+    <Error Condition="!Exists('$(InstallKeePassDir)\KeePass.exe')"
+           Text="KeePass.exe is not in '$(InstallKeePassDir)'. Set KeePassDir to the folder KeePass is installed in: -p:KeePassDir=..." />
+    <Error Condition="!Exists('$(PackageDir)KeePassagePlugin.dll')"
+           Text="There is no package to install. Make it first: dotnet build -c Release" />
+    <Error Condition="Exists('$(InstallKeePassDir)\Plugins\KeePassagePlugin.dll')"
+           Text="KeePass would load the plugin twice. First remove $(InstallKeePassDir)\Plugins\KeePassagePlugin.dll and the DLLs installed with it." />
+    <ItemGroup>
+      <PackageFile Include="$(PackageDir)*" />
+      <StaleFile Include="$(InstallDir)*.dll" Exclude="@(PackageFile->'$(InstallDir)%(Filename)%(Extension)')" />
+    </ItemGroup>
+    <!-- Fails if KeePass is running with the plugin loaded. -->
+    <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(InstallDir)" Retries="0" />
+    <Delete Files="@(StaleFile)" />
+    <Message Importance="high" Text="Installed $(InstallDir). Restart KeePass to load it." />
+  </Target>
+
+  <!-- Builds the plugin, puts it in the portable KeePass and starts that, which needs no installing or administrator:
+       dotnet build KeePassagePlugin -t:RunKeePass -->
+  <Target Name="RunKeePass" DependsOnTargets="GetPortableKeePass">
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="Build" Properties="Configuration=Release" />
+    <MSBuild Projects="$(MSBuildProjectFullPath)" Targets="InstallPlugin" Properties="KeePassDir=$(PortableKeePassDir)" />
+    <!-- With its own settings, not those of an installed KeePass. Not cmd's start: KeePass would inherit the build's
+         output, and the build would wait for it to close. -->
+    <Exec Command="powershell -NoProfile -Command &quot;$q = [char]34; Start-Process $env:RunKeePassDir\KeePass.exe -ArgumentList ($q + '-cfg-local:' + $env:RunKeePassDir + '\KeePass.config.xml' + $q)&quot;"
+          EnvironmentVariables="RunKeePassDir=$(PortableKeePassDir)" />
   </Target>
 
 </Project>
