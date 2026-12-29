@@ -1,6 +1,7 @@
 using AgeSharp;
 using KeePass.Forms;
 using KeePass.Plugins;
+using KeePassLib;
 using System;
 using System.Collections;
 using System.Linq;
@@ -16,6 +17,7 @@ namespace SaveTests
 
         static MainForm mainForm;
         static object provider;
+        static object plugin;
 
         /// <summary>The keys that were created, but aren't in a file yet.</summary>
         public static IList PendingKeys => (IList)GetField(provider, "pendingKeys");
@@ -24,6 +26,8 @@ namespace SaveTests
         {
             mainForm = host.MainWindow;
             provider = host.KeyProviderPool.Single(p => p.Name == "age");
+            plugin = GetEvent("FileSaving").GetInvocationList().Select(handler => handler.Target)
+                .Single(target => target?.GetType().FullName == "KeePassagePlugin.KeePassagePluginExt");
         }
 
         public static object GetField(object instance, string name)
@@ -34,7 +38,12 @@ namespace SaveTests
         /// <summary>Raises one of the main window's events, as KeePass does.</summary>
         public static void Raise(string name, EventArgs e)
         {
-            ((Delegate)typeof(MainForm).GetField(name, AnyMember).GetValue(mainForm))?.DynamicInvoke(mainForm, e);
+            GetEvent(name)?.DynamicInvoke(mainForm, e);
+        }
+
+        static Delegate GetEvent(string name)
+        {
+            return (Delegate)typeof(MainForm).GetField(name, AnyMember).GetValue(mainForm);
         }
 
         /// <summary>Makes a master key as the plugin's dialog does: a KeyCreationFormResult.</summary>
@@ -64,6 +73,13 @@ namespace SaveTests
         {
             return Activator.CreateInstance(provider.GetType().Assembly.GetType("KeePassagePlugin." + type), AnyMember,
                 null, arguments, null);
+        }
+
+        /// <summary>Makes the plugin forget an open database's key.age, as if the database weren't open yet.</summary>
+        public static void Forget(PwDatabase database)
+        {
+            object knownKeys = GetField(GetField(plugin, "keyTracker"), "knownKeys");
+            knownKeys.GetType().GetMethod("Remove").Invoke(knownKeys, new object[] { database });
         }
     }
 }

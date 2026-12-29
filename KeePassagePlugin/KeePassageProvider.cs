@@ -10,8 +10,6 @@ namespace KeePassagePlugin
 {
     class KeePassageProvider : KeyProvider
     {
-        const string keyDotAgeFieldName = "key.age";
-
         // Keys created by GetKey that have not yet been written to a database header. Each is matched to
         // the database being saved by its master key, not by which document happens to be active, so the
         // encrypted key can never be written into the wrong database.
@@ -38,7 +36,7 @@ namespace KeePassagePlugin
             else
             {
                 PwDatabase database = PwDatabase.LoadHeader(ctx.DatabaseIOInfo);
-                byte[] keyDotAge = database.PublicCustomData.GetByteArray(keyDotAgeFieldName);
+                byte[] keyDotAge = HeaderFields.ReadKeyDotAge(database);
 
                 if (keyDotAge == null)
                 {
@@ -95,7 +93,7 @@ namespace KeePassagePlugin
                     return;
                 }
 
-                database.PublicCustomData.SetByteArray(keyDotAgeFieldName, match.EncryptedMasterKey);
+                HeaderFields.WriteKeyDotAge(database, match.EncryptedMasterKey);
                 pendingKeys.Remove(match);
                 MemUtil.ZeroByteArray(match.MasterKey);
             }
@@ -133,7 +131,7 @@ namespace KeePassagePlugin
                 return;
             }
 
-            database.PublicCustomData.Remove(keyDotAgeFieldName);
+            HeaderFields.WriteKeyDotAge(database, null);
         }
     }
 }

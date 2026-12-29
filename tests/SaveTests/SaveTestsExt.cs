@@ -8,8 +8,8 @@ using System.Windows.Forms;
 namespace SaveTests
 {
     /// <summary>
-    /// A KeePass plugin that tests KeePassage in the real KeePass: it drives KeePass's own code for opening, saving and
-    /// synchronizing, and then looks at the files. It runs the group of tests that the
+    /// A KeePass plugin that tests KeePassage in the real KeePass: it drives KeePass's own code for opening, saving,
+    /// synchronizing, importing and exporting, and then looks at the files. It runs the group of tests that the
     /// environment variable SAVETESTS_GROUP names in the empty folder SAVETESTS_FOLDER, writes the results to
     /// results.log there, and ends KeePass.
     /// </summary>
@@ -19,6 +19,8 @@ namespace SaveTests
         {
             ["save"] = () => SavingTests.All,
             ["synchronize"] = () => SynchronizingTests.All,
+            ["import"] = () => ImportingTests.All,
+            ["export"] = () => ExportingTests.All,
         };
 
         public override bool Initialize(IPluginHost host)

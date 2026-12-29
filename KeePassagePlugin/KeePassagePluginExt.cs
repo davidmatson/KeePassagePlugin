@@ -19,6 +19,7 @@ namespace KeePassagePlugin
 
         IPluginHost host;
         KeePassageProvider provider;
+        KeyTracker keyTracker;
 
         public KeePassagePluginExt()
         {
@@ -39,6 +40,7 @@ namespace KeePassagePlugin
             host.KeyProviderPool.Add(provider);
             host.MainWindow.FileSaving += MainWindow_FileSaving;
             host.MainWindow.MasterKeyChanged += MainWindow_MasterKeyChanged;
+            keyTracker = new KeyTracker(host, provider.Name);
             return true;
         }
 
@@ -49,10 +51,12 @@ namespace KeePassagePlugin
                 return;
             }
 
+            keyTracker.Detach();
             host.MainWindow.FileSaving -= MainWindow_FileSaving;
             host.MainWindow.MasterKeyChanged -= MainWindow_MasterKeyChanged;
             host.KeyProviderPool.Remove(provider);
             AppDomain.CurrentDomain.AssemblyResolve -= CurrentDomain_AssemblyResolve;
+            keyTracker = null;
             provider = null;
             host = null;
         }
@@ -84,8 +88,10 @@ namespace KeePassagePlugin
                 throw new InvalidOperationException();
             }
 
+            keyTracker.RestoreKey(e.Database);
             provider.AttachPendingKey(e.Database);
             provider.RemoveStaleKey(e.Database, masterKeyChosen: false);
+            keyTracker.RememberKey(e.Database);
         }
 
         void MainWindow_MasterKeyChanged(object sender, MasterKeyChangedEventArgs e)

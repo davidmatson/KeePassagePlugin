@@ -80,7 +80,7 @@ $passed = $false
 
 try {
     $tests = @(
-        foreach ($group in 'synchronize', 'save') {
+        foreach ($group in 'import', 'export', 'synchronize', 'save') {
             @{ Name = "save $group"; Start = 'Start-SaveTest'; Arguments = @($group) }
         }
         foreach ($group in & $dialogTests list) {

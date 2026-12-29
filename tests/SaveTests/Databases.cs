@@ -1,6 +1,7 @@
 using KeePass.DataExchange;
 using KeePass.Forms;
 using KeePassLib;
+using KeePassLib.Interfaces;
 using KeePassLib.Keys;
 using KeePassLib.Serialization;
 using System;
@@ -13,6 +14,7 @@ namespace SaveTests
     /// <summary>Database files, and what the user does with them in KeePass.</summary>
     static class Databases
     {
+        public const string Format = "KeePass KDBX (2.x)";
         const string keyDotAgeField = "key.age";
 
         static string folder;
@@ -63,8 +65,8 @@ namespace SaveTests
         /// <param name="name">Its name, without an extension.</param>
         /// <param name="key">Its master key.</param>
         /// <param name="ageKey">The key whose key.age to put in it, or null.</param>
-        /// <param name="settingsAge">When its settings were last changed, in days. When databases are synchronized, the
-        /// newer settings win, and what plugins store is among them.</param>
+        /// <param name="settingsAge">When its settings were last changed, in days. When databases are synchronized, or
+        /// imported in some ways, the newer settings win, and what plugins store is among them.</param>
         public static string Write(string name, CompositeKey key, AgeKey ageKey = null, int settingsAge = 0)
         {
             PwDatabase database = new PwDatabase();
@@ -184,6 +186,25 @@ namespace SaveTests
         public static bool? Synchronize(PwDatabase database, string path)
         {
             return ImportUtil.Synchronize(database, MainWindow, IOConnectionInfo.FromPath(path), false, MainWindow);
+        }
+
+        /// <summary>Does what KeePass does to its window after most things.</summary>
+        public static void UpdateWindow(bool isModified)
+        {
+            MainWindow.UpdateUI(false, null, isModified, null, isModified, null, false);
+        }
+
+        /// <summary>Does what File > Export does for a copy that keeps the database's own master key.</summary>
+        public static string Export(PwDatabase database, string name)
+        {
+            // Not through ExportUtil, which first asks for the current master key in a dialog.
+            using (Stream stream = File.Create(PathOf(name)))
+            {
+                KeePass.Program.FileFormatPool.Find(Format)
+                    .Export(new PwExportInfo(database.RootGroup, database), stream, new NullStatusLogger());
+            }
+
+            return PathOf(name);
         }
     }
 }
