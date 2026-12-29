@@ -42,11 +42,23 @@ $plugin = [Reflection.Assembly]::LoadFrom((Join-Path $PluginDir 'KeePassagePlugi
 $null = New-Object KeePassagePlugin.KeePassagePluginExt # Its constructor resolves the DLLs that ship with it.
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $PluginDir 'AgeSharp.dll'))
 
-function New-Database([string]$Path, [AgeSharp.IRecipient[]]$Recipients) {
+function New-Database([string]$Path, [AgeSharp.IRecipient[]]$Recipients, [string]$StoredIdentityFile) {
     # What KeyCreationForm does when OK is clicked.
     $creator = [Activator]::CreateInstance($plugin.GetType('KeePassagePlugin.KeyCreationFormResultProvider'), $true)
     $result = $creator.GetType().GetMethod('Create').Invoke($creator, [object[]](, $Recipients))
     $masterKey = $result.GetType().GetField('MasterKey').GetValue($result)
+
+    if ($StoredIdentityFile) {
+        # What the form does for an identity file that is to be stored in the database.
+        $embedded = $plugin.GetType('KeePassagePlugin.EmbeddedIdentities')
+        $noIdentities = New-Object 'System.Collections.Generic.List[AgeSharp.IIdentity]'
+        $source = $embedded.GetMethod('FromFile').Invoke($null,
+            [object[]]([IO.File]::ReadAllBytes($StoredIdentityFile), $noIdentities.PSObject.BaseObject, $null))
+        $sources = [Array]::CreateInstance($source.GetType(), 1)
+        $sources.SetValue($source, 0)
+        $result.GetType().GetField('EmbeddedIdentities').SetValue($result,
+            $embedded.GetMethod('Format').Invoke($null, [object[]](, $sources)))
+    }
 
     # What KeePassageProvider.GetKey does with that, and KeePass with what GetKey returns. DirectKey is what tells
     # KeePass not to hash the key.
@@ -140,6 +152,21 @@ try {
     $env:AGE_PASSPHRASE = 'test ' + [Guid]::NewGuid()
     $passphrase = New-Object AgeSharp.Passphrase (, $env:AGE_PASSPHRASE.ToCharArray())
     Test-Recovery 'passphrase' @($passphrase) @(, @('-j', 'batchpass'))
+
+    Write-Host 'identity file stored in the database'
+    $protected = Join-Path $folder 'protected.txt'
+    $database = Join-Path $folder 'stored.kdbx'
+    Invoke-Tool age @('-e', '-j', 'batchpass', '-o', $protected, $postQuantum)
+    New-Database $database @($postQuantumRecipient) $protected
+    Export-KeyDotAge $database "$database.key.age"
+    $header = [KeePassLib.PwDatabase]::LoadHeader([KeePassLib.Serialization.IOConnectionInfo]::FromPath($database))
+    $stored = "$database.id.txt"
+    [IO.File]::WriteAllBytes($stored, $header.PublicCustomData.GetByteArray('age.identities'))
+    # With "-i $stored", age would ask for the passphrase in a terminal.
+    Invoke-Tool age @('-d', '-j', 'batchpass', '-o', "$stored.decrypted", $stored)
+    Assert-That ((Get-FileHash "$stored.decrypted").Hash -eq (Get-FileHash $postQuantum).Hash) 'age decrypts it'
+    Invoke-Tool age @('-d', '-i', "$stored.decrypted", '-o', "$database.key", "$database.key.age")
+    Assert-That (Test-OpensWithKeyFile $database "$database.key") 'and with it, the database opens'
 }
 finally {
     Remove-Item Env:\AGE_PASSPHRASE -ErrorAction SilentlyContinue

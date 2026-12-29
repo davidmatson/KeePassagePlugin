@@ -8,6 +8,10 @@ namespace KeePassagePlugin
         public byte[] MasterKey;
         public byte[] EncryptedMasterKey;
 
+        /// <summary>The identities to store in the database, as <see cref="KeePassagePlugin.EmbeddedIdentities"/>
+        /// formats them, or null.</summary>
+        public byte[] EmbeddedIdentities;
+
         /// <summary>The database file that the key was created for.</summary>
         public IOConnectionInfo File;
 

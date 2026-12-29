@@ -3,28 +3,53 @@ using KeePassLib.Utility;
 
 namespace KeePassagePlugin
 {
-    /// <summary>What the plugin keeps in a database's header, which anyone who has the file can read.</summary>
-    static class HeaderFields
+    /// <summary>
+    /// What the plugin keeps in a database's header, which anyone who has the file can read. The fields belong to one
+    /// master key, so they are only ever written, replaced and removed together.
+    /// </summary>
+    sealed class HeaderFields
     {
         const string keyDotAgeFieldName = "key.age";
+        const string identitiesFieldName = "age.identities";
 
-        /// <summary>Returns the master key, encrypted with age, or null.</summary>
-        public static byte[] ReadKeyDotAge(PwDatabase database)
+        /// <param name="keyDotAge">The master key, encrypted with age, or null.</param>
+        /// <param name="identities">See <see cref="EmbeddedIdentities"/>. Null if none are stored.</param>
+        public HeaderFields(byte[] keyDotAge, byte[] identities)
         {
-            return database.PublicCustomData.GetByteArray(keyDotAgeFieldName);
+            KeyDotAge = keyDotAge;
+            Identities = identities;
         }
 
-        /// <param name="database">The database.</param>
-        /// <param name="keyDotAge">The master key, encrypted with age, or null to remove it.</param>
-        public static void WriteKeyDotAge(PwDatabase database, byte[] keyDotAge)
+        public byte[] KeyDotAge { get; }
+
+        public byte[] Identities { get; }
+
+        public static HeaderFields Read(PwDatabase database)
         {
-            if (keyDotAge == null)
+            return new HeaderFields(database.PublicCustomData.GetByteArray(keyDotAgeFieldName),
+                database.PublicCustomData.GetByteArray(identitiesFieldName));
+        }
+
+        public void Write(PwDatabase database)
+        {
+            Write(database, keyDotAgeFieldName, KeyDotAge);
+            Write(database, identitiesFieldName, Identities);
+        }
+
+        public static void Remove(PwDatabase database)
+        {
+            new HeaderFields(null, null).Write(database);
+        }
+
+        static void Write(PwDatabase database, string fieldName, byte[] value)
+        {
+            if (value == null)
             {
-                database.PublicCustomData.Remove(keyDotAgeFieldName);
+                database.PublicCustomData.Remove(fieldName);
             }
-            else if (!MemUtil.ArraysEqual(keyDotAge, ReadKeyDotAge(database)))
+            else if (!MemUtil.ArraysEqual(value, database.PublicCustomData.GetByteArray(fieldName)))
             {
-                database.PublicCustomData.SetByteArray(keyDotAgeFieldName, keyDotAge);
+                database.PublicCustomData.SetByteArray(fieldName, value);
             }
         }
     }

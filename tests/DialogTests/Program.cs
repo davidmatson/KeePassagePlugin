@@ -34,6 +34,13 @@ namespace DialogTests
             ["passphrase-refused"] = PassphraseTests.Refused,
             ["title"] = PassphraseTests.Title,
             ["no-age-key"] = PassphraseTests.NoAgeKey,
+            ["store"] = StoredIdentityTests.Storing,
+            ["store-choice"] = StoredIdentityTests.Choosing,
+            ["store-refused"] = StoredIdentityTests.Refusing,
+            ["store-yubikey"] = StoredIdentityTests.YubiKey,
+            ["store-order"] = StoredIdentityTests.Order,
+            ["store-tampered"] = StoredIdentityTests.Tampered,
+            ["store-remove"] = StoredIdentityTests.Removing,
             ["button-sizes"] = ButtonSizeTests.Fit,
         };
 

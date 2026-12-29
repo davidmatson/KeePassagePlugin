@@ -52,6 +52,7 @@ namespace KeePassagePlugin.Forms
             this.addPluginButton = new System.Windows.Forms.Button();
             this.moveUpButton = new System.Windows.Forms.Button();
             this.moveDownButton = new System.Windows.Forms.Button();
+            this.storeIdentityFileCheckBox = new System.Windows.Forms.CheckBox();
             this.recipientsGroupBox.SuspendLayout();
             this.passphraseGroupBox.SuspendLayout();
             this.SuspendLayout();
@@ -91,7 +92,7 @@ namespace KeePassagePlugin.Forms
             // okButton
             // 
             this.okButton.DialogResult = System.Windows.Forms.DialogResult.OK;
-            this.okButton.Location = new System.Drawing.Point(635, 337);
+            this.okButton.Location = new System.Drawing.Point(635, 362);
             this.okButton.Name = "okButton";
             this.okButton.Size = new System.Drawing.Size(75, 23);
             this.okButton.TabIndex = 2;
@@ -102,7 +103,7 @@ namespace KeePassagePlugin.Forms
             // cancelButton
             // 
             this.cancelButton.DialogResult = System.Windows.Forms.DialogResult.Cancel;
-            this.cancelButton.Location = new System.Drawing.Point(716, 337);
+            this.cancelButton.Location = new System.Drawing.Point(716, 362);
             this.cancelButton.Name = "cancelButton";
             this.cancelButton.Size = new System.Drawing.Size(75, 23);
             this.cancelButton.TabIndex = 3;
@@ -171,9 +172,10 @@ namespace KeePassagePlugin.Forms
             this.recipientsGroupBox.Controls.Add(this.removeRecipientButton);
             this.recipientsGroupBox.Controls.Add(this.moveUpButton);
             this.recipientsGroupBox.Controls.Add(this.moveDownButton);
+            this.recipientsGroupBox.Controls.Add(this.storeIdentityFileCheckBox);
             this.recipientsGroupBox.Location = new System.Drawing.Point(12, 38);
             this.recipientsGroupBox.Name = "recipientsGroupBox";
-            this.recipientsGroupBox.Size = new System.Drawing.Size(779, 157);
+            this.recipientsGroupBox.Size = new System.Drawing.Size(779, 182);
             this.recipientsGroupBox.TabIndex = 11;
             this.recipientsGroupBox.TabStop = false;
             // 
@@ -259,11 +261,23 @@ namespace KeePassagePlugin.Forms
             this.moveDownButton.Text = "Move &Down";
             this.moveDownButton.UseVisualStyleBackColor = true;
             this.moveDownButton.Click += new System.EventHandler(this.moveDownButton_Click);
+            //
+            // storeIdentityFileCheckBox
+            //
+            this.storeIdentityFileCheckBox.AutoSize = true;
+            this.storeIdentityFileCheckBox.Enabled = false;
+            this.storeIdentityFileCheckBox.Location = new System.Drawing.Point(6, 152);
+            this.storeIdentityFileCheckBox.Name = "storeIdentityFileCheckBox";
+            this.storeIdentityFileCheckBox.Size = new System.Drawing.Size(500, 17);
+            this.storeIdentityFileCheckBox.TabIndex = 8;
+            this.storeIdentityFileCheckBox.Text = "&Store the selected recipient's identity file in the database, so that opening it doesn't need the file";
+            this.storeIdentityFileCheckBox.UseVisualStyleBackColor = true;
+            this.storeIdentityFileCheckBox.Click += new System.EventHandler(this.storeIdentityFileCheckBox_Click);
             // 
             // passphraseRadioButton
             // 
             this.passphraseRadioButton.AutoSize = true;
-            this.passphraseRadioButton.Location = new System.Drawing.Point(12, 201);
+            this.passphraseRadioButton.Location = new System.Drawing.Point(12, 226);
             this.passphraseRadioButton.Name = "passphraseRadioButton";
             this.passphraseRadioButton.Size = new System.Drawing.Size(129, 17);
             this.passphraseRadioButton.TabIndex = 1;
@@ -282,7 +296,7 @@ namespace KeePassagePlugin.Forms
             this.passphraseGroupBox.Controls.Add(this.hidePassphraseCheckBox);
             this.passphraseGroupBox.Controls.Add(this.estimatedQualityLabel);
             this.passphraseGroupBox.Enabled = false;
-            this.passphraseGroupBox.Location = new System.Drawing.Point(12, 227);
+            this.passphraseGroupBox.Location = new System.Drawing.Point(12, 252);
             this.passphraseGroupBox.Name = "passphraseGroupBox";
             this.passphraseGroupBox.Size = new System.Drawing.Size(778, 104);
             this.passphraseGroupBox.TabIndex = 11;
@@ -294,7 +308,7 @@ namespace KeePassagePlugin.Forms
             this.AutoScaleDimensions = new System.Drawing.SizeF(6F, 13F);
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.CancelButton = this.cancelButton;
-            this.ClientSize = new System.Drawing.Size(800, 369);
+            this.ClientSize = new System.Drawing.Size(800, 394);
             this.Controls.Add(this.passphraseGroupBox);
             this.Controls.Add(this.recipientsGroupBox);
             this.Controls.Add(this.passphraseRadioButton);
@@ -344,5 +358,6 @@ namespace KeePassagePlugin.Forms
         private System.Windows.Forms.Button addPluginButton;
         private System.Windows.Forms.Button moveUpButton;
         private System.Windows.Forms.Button moveDownButton;
+        private System.Windows.Forms.CheckBox storeIdentityFileCheckBox;
     }
-}
+}

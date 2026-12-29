@@ -38,7 +38,8 @@ namespace KeePassagePlugin
             else
             {
                 PwDatabase database = PwDatabase.LoadHeader(ctx.DatabaseIOInfo);
-                byte[] keyDotAge = HeaderFields.ReadKeyDotAge(database);
+                HeaderFields fields = HeaderFields.Read(database);
+                byte[] keyDotAge = fields.KeyDotAge;
 
                 if (keyDotAge == null)
                 {
@@ -58,7 +59,8 @@ namespace KeePassagePlugin
                 }
 
                 KeyPromptFormResult result = IdentitiesPromptForm.ShowDialogTyped(ctx.DatabaseIOInfo,
-                    resultProvider, IdentitySourceStore.Load(ctx.DatabaseIOInfo),
+                    resultProvider,
+                    IdentitySourceStore.Load(ctx.DatabaseIOInfo, EmbeddedIdentities.Parse(fields.Identities)),
                     out IReadOnlyList<IdentitySource> sources);
 
                 if (result == null)
@@ -78,8 +80,8 @@ namespace KeePassagePlugin
         public override bool GetKeyMightShowGui => true;
 
         /// <summary>
-        /// Puts the encrypted key of a master key that has just been created in the database that is about to be
-        /// saved with it.
+        /// Puts the encrypted key of a master key that has just been created, and the identities chosen to be stored
+        /// with it, in the database that is about to be saved with it.
         /// </summary>
         public void AttachPendingKey(PwDatabase database)
         {
@@ -124,7 +126,7 @@ namespace KeePassagePlugin
                     return;
                 }
 
-                HeaderFields.WriteKeyDotAge(database, match.EncryptedMasterKey);
+                new HeaderFields(match.EncryptedMasterKey, match.EmbeddedIdentities).Write(database);
 
                 if (match.IdentitySources != null && match.IdentitySources.Count > 0)
                 {
@@ -141,8 +143,9 @@ namespace KeePassagePlugin
         }
 
         /// <summary>
-        /// Deletes the encrypted age key from a database whose master key no longer has one. It can also have come from
-        /// another database, since KeePass copies it when it merges that database into this one.
+        /// Deletes the encrypted age key, and the identities stored with it, from a database whose master key no longer
+        /// has one. They can also have come from another database, since KeePass copies them when it merges that
+        /// database into this one.
         /// </summary>
         /// <param name="database">The database.</param>
         /// <param name="masterKeyChosen">Whether the user has just chosen the master key, rather than opened the
@@ -168,7 +171,7 @@ namespace KeePassagePlugin
                 return;
             }
 
-            HeaderFields.WriteKeyDotAge(database, null);
+            HeaderFields.Remove(database);
         }
     }
 }

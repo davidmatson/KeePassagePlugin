@@ -6,7 +6,8 @@ using System.Linq;
 namespace DialogTests
 {
     /// <summary>
-    /// The age plugin that tests use, in the FakePlugin project. RunTests.ps1 puts it in the PATH as age-plugin-kptest.
+    /// The age plugin that tests use, in the FakePlugin project. RunTests.ps1 puts it in the PATH as age-plugin-kptest,
+    /// and again as age-plugin-yubikey.
     /// </summary>
     static class FakePlugin
     {

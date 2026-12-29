@@ -27,6 +27,9 @@ namespace DialogTests
         /// </summary>
         public static IReadOnlyList<string> Seen => seen;
 
+        /// <summary>Whether to answer questions with No.</summary>
+        public static bool AnswersNo { get; set; }
+
         /// <summary>The file to choose in the next file dialog, which is cancelled if this is null.</summary>
         public static string FileToChoose { get; set; }
 
@@ -70,6 +73,7 @@ namespace DialogTests
             handled.Clear();
             closing.Clear();
             remainingOkClicks = okClicks;
+            AnswersNo = false;
             FileToChoose = null;
             Shown = null;
             BeforeOk = null;
@@ -140,7 +144,7 @@ namespace DialogTests
 
                 string text = string.Join(" ", Native.FindChildren(dialog, "Static").Select(Native.GetText)).Trim();
                 seen.Add("BOX " + text.Replace("\r", string.Empty).Replace("\n", " ").Replace("  ", " "));
-                Native.Click(dialog, DialogResult.Yes, DialogResult.OK);
+                Native.Click(dialog, AnswersNo ? DialogResult.No : DialogResult.Yes, DialogResult.OK);
                 return true;
             }
 

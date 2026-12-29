@@ -55,7 +55,8 @@ function Start-DialogTest([string]$Group) {
     return Start-Hidden $hiddenRun @($timeout, $dialogTests, $Group, $folder)
 }
 
-function Start-SaveTest([string]$Group) {
+# Identities says which keys have identities stored beside them: see AgeKey.cs.
+function Start-SaveTest([string]$Group, [string]$Identities) {
     $keePass = "$folder\KeePass"
     $null = New-Item -ItemType Directory "$keePass\Plugins", "$folder\files"
     Get-ChildItem $KeePassDir -Exclude 'Plugins', '*.config.xml' | Copy-Item -Destination $keePass -Recurse
@@ -75,6 +76,7 @@ function Start-SaveTest([string]$Group) {
 </Configuration>
 "@
     $env:SAVETESTS_GROUP = $Group
+    $env:SAVETESTS_IDENTITIES = $Identities
     $env:SAVETESTS_FOLDER = "$folder\files"
     return Start-Hidden $hiddenRun @($timeout, "$keePass\KeePass.exe", "-cfg-local:$keePass\KeePass.config.xml")
 }
@@ -90,18 +92,22 @@ try {
     # The stand-in plugin comes first in the PATH, so that no real one is started.
     $null = New-Item -ItemType Directory "$root\path"
     Copy-Item "$PSScriptRoot\FakePlugin\bin\Release\net48\age-plugin-kptest.exe" "$root\path"
+    Copy-Item "$root\path\age-plugin-kptest.exe" "$root\path\age-plugin-yubikey.exe"
     $env:PATH = "$root\path;$oldPath"
 
     $dialogGroups = & $dialogTests list
     $tests = @(
         # The slowest first, so that none is left running alone at the end.
-        foreach ($group in $dialogGroups | Where-Object { $_ -like 'create*' }) {
+        foreach ($group in $dialogGroups | Where-Object { $_ -like 'create*' -or $_ -like 'store*' }) {
             @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
         }
-        foreach ($group in 'import', 'export', 'synchronize', 'save') {
-            @{ Name = "save $group"; Start = 'Start-SaveTest'; Arguments = @($group) }
+        foreach ($identities in 'all', 'odd', 'even') {
+            foreach ($group in 'import', 'export', 'synchronize', 'save') {
+                @{ Name = "save $group, identities stored for $identities keys"; Start = 'Start-SaveTest'
+                    Arguments = @($group, $identities) }
+            }
         }
-        foreach ($group in $dialogGroups | Where-Object { $_ -notlike 'create*' }) {
+        foreach ($group in $dialogGroups | Where-Object { $_ -notlike 'create*' -and $_ -notlike 'store*' }) {
             @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
         }
         if (Test-Path "$AgeDir\age-plugin-batchpass.exe") {
@@ -118,7 +124,7 @@ try {
     while ($waiting.Count -gt 0 -or $running.Count -gt 0) {
         while ($waiting.Count -gt 0 -and $running.Count -lt $Parallel) {
             $test = $waiting.Dequeue()
-            $test.Folder = $folder = Join-Path $root ($test.Name -replace ' ', '-')
+            $test.Folder = $folder = Join-Path $root ($test.Name -replace ',.*for', '' -replace ' ', '-')
             $null = New-Item -ItemType Directory $folder
             $arguments = $test.Arguments
             $test.Started = Get-Date

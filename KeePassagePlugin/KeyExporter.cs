@@ -59,12 +59,12 @@ namespace KeePassagePlugin
                 return null;
             }
 
-            if (known.KeyDotAge == null)
+            if (known.Fields.KeyDotAge == null)
             {
                 problem = "This database does not contain an age-encrypted key.";
             }
 
-            return known.KeyDotAge;
+            return known.Fields.KeyDotAge;
         }
 
         void Export()

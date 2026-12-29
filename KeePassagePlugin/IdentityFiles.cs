@@ -18,27 +18,36 @@ namespace KeePassagePlugin
         /// private key. The caller disposes them. A protected age identity file's passphrase is asked for here; a
         /// protected SSH key's only once the identity is used on something encrypted to that key.
         /// </summary>
-        /// <param name="path">The file.</param>
+        /// <exception cref="OperationCanceledException">The user cancelled the passphrase prompt.</exception>
+        public static IReadOnlyList<IIdentity> Load(string path, IPluginCallbacks callbacks, Form owner)
+        {
+            return Load(File.ReadAllBytes(path), path, callbacks, owner);
+        }
+
+        /// <summary>The same for a file that has already been read.</summary>
+        /// <param name="bytes">The file's contents.</param>
+        /// <param name="path">The file's path, for prompts.</param>
         /// <param name="callbacks">For the plugins of the file's identities.</param>
         /// <param name="owner">The window to show prompts over.</param>
+        /// <param name="passphraseUsed">Given the passphrase that a protected age identity file turned out to have. It
+        /// is cleared afterwards.</param>
         /// <param name="textRead">Given the text of an age identity file, decrypted if it was protected.</param>
         /// <exception cref="OperationCanceledException">The user cancelled the passphrase prompt.</exception>
-        public static IReadOnlyList<IIdentity> Load(string path, IPluginCallbacks callbacks, Form owner,
-            Action<string> textRead = null)
+        public static IReadOnlyList<IIdentity> Load(byte[] bytes, string path, IPluginCallbacks callbacks, Form owner,
+            Action<char[]> passphraseUsed = null, Action<string> textRead = null)
         {
-            byte[] bytes = File.ReadAllBytes(path);
-            string text = Encoding.UTF8.GetString(bytes);
-            string trimmed = text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+            string name = Quote(path);
 
-            if (trimmed.StartsWith("age-encryption.org/v1") ||
-                trimmed.StartsWith("-----BEGIN AGE ENCRYPTED FILE-----"))
+            if (IsEncrypted(bytes))
             {
-                return LoadEncrypted(path, bytes, callbacks, owner, textRead);
+                return LoadEncrypted(bytes, name, callbacks, owner, passphraseUsed, textRead);
             }
 
-            if (trimmed.StartsWith("-----BEGIN"))
+            string text = Encoding.UTF8.GetString(bytes);
+
+            if (TrimStart(text).StartsWith("-----BEGIN"))
             {
-                return new[] { SshIdentity.Parse(text, () => AskForPassphrase("SSH key", path, owner)) };
+                return new[] { SshIdentity.Parse(text, () => AskForPassphrase("SSH key", name, owner)) };
             }
 
             textRead?.Invoke(text);
@@ -49,6 +58,10 @@ namespace KeePassagePlugin
         /// Turns lines that are recipients into comments, in a file with a plugin's identity. People who put the
         /// recipient there themselves leave out the "# Recipient:" that a plugin writes before it.
         /// </summary>
+        /// <remarks>
+        /// Not done for a protected file: age wouldn't read it, and it can be stored in a database, which has to be
+        /// possible to open without this plugin.
+        /// </remarks>
         static string CommentOutRecipients(string text)
         {
             return Regex.IsMatch(text, "^AGE-PLUGIN-", RegexOptions.Multiline)
@@ -56,15 +69,38 @@ namespace KeePassagePlugin
                 : text;
         }
 
+        /// <summary>Returns whether a file is encrypted with age.</summary>
+        public static bool IsEncrypted(byte[] file)
+        {
+            return TrimStart(Encoding.UTF8.GetString(file)).StartsWith("age-encryption.org/v1") || IsArmored(file);
+        }
+
+        /// <summary>Returns whether a file is encrypted with age, in its text form.</summary>
+        public static bool IsArmored(byte[] file)
+        {
+            return TrimStart(Encoding.UTF8.GetString(file)).StartsWith("-----BEGIN AGE ENCRYPTED FILE-----");
+        }
+
+        static string TrimStart(string text)
+        {
+            return text.TrimStart('\uFEFF', ' ', '\t', '\r', '\n');
+        }
+
+        /// <summary>Returns a file's path as prompts name it.</summary>
+        public static string Quote(string path)
+        {
+            return "\"" + path + "\"";
+        }
+
         // This doesn't use the library's EncryptedIdentityFile, which shows its identities one stanza at a time.
         // That would run a plugin in the file once for each of the database's recipients, and try the identities
         // in the order of those recipients rather than the file's.
-        static IReadOnlyList<IIdentity> LoadEncrypted(string path, byte[] bytes, IPluginCallbacks callbacks,
-            Form owner, Action<string> textRead)
+        public static IReadOnlyList<IIdentity> LoadEncrypted(byte[] bytes, string name, IPluginCallbacks callbacks,
+            Form owner, Action<char[]> passphraseUsed = null, Action<string> textRead = null)
         {
             while (true)
             {
-                char[] characters = AskForPassphrase("identity file", path, owner);
+                char[] characters = AskForPassphrase("identity file", name, owner);
                 byte[] plaintext;
 
                 try
@@ -73,10 +109,12 @@ namespace KeePassagePlugin
                     {
                         plaintext = new Identities(passphrase).Decrypt(bytes);
                     }
+
+                    passphraseUsed?.Invoke(characters);
                 }
                 catch (NoIdentityMatchException exception) when (exception.IsIncorrectPassphrase)
                 {
-                    ShowIncorrectPassphrase("identity file", path, owner);
+                    ShowIncorrectPassphrase("identity file", name, owner);
                     continue;
                 }
                 catch (NoIdentityMatchException)
@@ -102,20 +140,20 @@ namespace KeePassagePlugin
         }
 
         /// <exception cref="OperationCanceledException">The user cancelled the prompt.</exception>
-        static char[] AskForPassphrase(string kind, string path, Form owner)
+        static char[] AskForPassphrase(string kind, string name, Form owner)
         {
             string title = char.ToUpperInvariant(kind[0]) + kind.Substring(1) + " passphrase";
             string passphrase = UiThread.Invoke(owner, () => TextInputForm.Ask(owner, title,
-                $"Enter the passphrase for the {kind} \"{path}\":", multiline: false, secret: true));
+                $"Enter the passphrase for the {kind} {name}:", multiline: false, secret: true));
 
             return passphrase?.ToCharArray() ?? throw new OperationCanceledException();
         }
 
-        public static void ShowIncorrectPassphrase(string kind, string path, Form owner)
+        public static void ShowIncorrectPassphrase(string kind, string name, Form owner)
         {
             UiThread.Invoke(owner, () =>
             {
-                MessageService.ShowWarning($"The passphrase for the {kind} \"{path}\" is incorrect.");
+                MessageService.ShowWarning($"The passphrase for the {kind} {name} is incorrect.");
                 return true;
             });
         }
@@ -215,14 +253,21 @@ namespace KeePassagePlugin
     /// </summary>
     sealed class LazyIdentityFile : IIdentity
     {
-        readonly string path;
+        readonly string name;
+        readonly Func<IReadOnlyList<IIdentity>> load;
         readonly PluginCallbacks callbacks;
         readonly Form owner;
         IReadOnlyList<IIdentity> identities;
 
-        public LazyIdentityFile(string path, PluginCallbacks callbacks, Form owner)
+        /// <param name="name">How prompts name the file.</param>
+        /// <param name="load">Loads its identities.</param>
+        /// <param name="callbacks">For the plugins of its identities.</param>
+        /// <param name="owner">The window to show prompts over.</param>
+        public LazyIdentityFile(string name, Func<IReadOnlyList<IIdentity>> load, PluginCallbacks callbacks,
+            Form owner)
         {
-            this.path = path;
+            this.name = name;
+            this.load = load;
             this.callbacks = callbacks;
             this.owner = owner;
         }
@@ -236,7 +281,7 @@ namespace KeePassagePlugin
         {
             if (identities == null)
             {
-                identities = IdentityFiles.Load(path, callbacks, owner);
+                identities = load();
             }
 
             foreach (IIdentity identity in identities)
@@ -263,7 +308,7 @@ namespace KeePassagePlugin
                 catch (AgeIncorrectPassphraseException)
                 {
                     // A protected SSH key, which asks for its passphrase again when it is tried again.
-                    IdentityFiles.ShowIncorrectPassphrase("SSH key", path, owner);
+                    IdentityFiles.ShowIncorrectPassphrase("SSH key", name, owner);
                 }
             }
         }

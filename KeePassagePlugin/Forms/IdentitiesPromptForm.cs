@@ -40,7 +40,7 @@ namespace KeePassagePlugin.Forms
 
             Label label = new Label
             {
-                Text = "Identities to try, in order (identity files, or plugins by name):",
+                Text = "Identities to try, in order (identity files, plugins by name, or stored in this database):",
                 AutoSize = true,
                 Margin = new Padding(0, 0, 0, 6),
             };
@@ -139,7 +139,9 @@ namespace KeePassagePlugin.Forms
         void UpdateButtons()
         {
             int index = sourcesListBox.SelectedIndex;
-            removeButton.Enabled = index != -1;
+            // One that is stored in the database would be back the next time, and until then couldn't be added again.
+            removeButton.Enabled = index != -1 &&
+                ((IdentitySource)sourcesListBox.SelectedItem).Kind != IdentitySourceKind.Embedded;
             moveUpButton.Enabled = index > 0;
             moveDownButton.Enabled = index != -1 && index + 1 < sourcesListBox.Items.Count;
         }

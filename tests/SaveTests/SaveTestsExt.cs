@@ -11,7 +11,7 @@ namespace SaveTests
     /// A KeePass plugin that tests KeePassage in the real KeePass: it drives KeePass's own code for opening, saving,
     /// synchronizing, importing and exporting, and then looks at the files. It runs the group of tests that the
     /// environment variable SAVETESTS_GROUP names in the empty folder SAVETESTS_FOLDER, writes the results to
-    /// results.log there, and ends KeePass.
+    /// results.log there, and ends KeePass. For SAVETESTS_IDENTITIES, see <see cref="AgeKey"/>.
     /// </summary>
     public sealed class SaveTestsExt : Plugin
     {

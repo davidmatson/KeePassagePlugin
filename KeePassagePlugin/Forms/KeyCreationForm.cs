@@ -1,15 +1,13 @@
 using AgeSharp;
-using KeePass;
 using KeePass.Resources;
 using KeePass.UI;
-using KeePassLib.Cryptography;
-using KeePassLib.Keys;
 using KeePassLib.Serialization;
 using KeePassLib.Utility;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Windows.Forms;
 
 namespace KeePassagePlugin.Forms
@@ -49,38 +47,14 @@ namespace KeePassagePlugin.Forms
 
         ValidationResult ValidateMasterPassword(byte[] password, int textLength)
         {
-            uint minLength = Program.Config.Security.MasterPassword.MinimumLength;
-
-            if (textLength < minLength)
-            {
-                return ValidationResult.CreateInvalid(KPRes.MasterPasswordMinLengthFailed.Replace(@"{PARAM}",
-                    minLength.ToString()));
-            }
-
-            uint minQuality = Program.Config.Security.MasterPassword.MinimumQuality;
-            uint quality = QualityEstimation.EstimatePasswordBits(password);
-
-            if (quality < minQuality)
-            {
-                return ValidationResult.CreateInvalid(KPRes.MasterPasswordMinQualityFailed.Replace(@"{PARAM}",
-                    minQuality.ToString()));
-            }
-
-            string error = Program.KeyValidatorPool.Validate(password, KeyValidationType.MasterPassword);
+            string error = PassphraseRules.FindProblem(password, textLength);
 
             if (error != null)
             {
                 return ValidationResult.CreateInvalid(error);
             }
 
-            if (textLength == 0)
-            {
-                return ValidationResult.CreateInvalid("The passphrase can't be empty.");
-            }
-
-            const uint QualityBitsWeak = 79;
-
-            if (quality <= QualityBitsWeak)
+            if (PassphraseRules.IsWeak(password))
             {
                 string prompt = KPRes.MasterPasswordWeak + MessageService.NewParagraph + KPRes.MasterPasswordConfirm;
 
@@ -184,12 +158,13 @@ namespace KeePassagePlugin.Forms
                 KeyCreationFormResult created = pluginCallbacks.Run(() => resultProvider.Create(recipients));
 
                 // Identity files and plugins used here are the natural ones to try when opening the database
-                // later, in the same order.
+                // later, in the same order. Those stored in the database are in that order there too.
                 created.IdentitySources = items
                     .Where(i => i.Source != null)
                     .Select(i => i.Source)
                     .Distinct()
                     .ToList();
+                created.EmbeddedIdentities = EmbeddedIdentities.Format(created.IdentitySources);
 
                 return created;
             }
@@ -252,6 +227,42 @@ namespace KeePassagePlugin.Forms
             removeRecipientButton.Enabled = index != -1;
             moveUpButton.Enabled = index > 0;
             moveDownButton.Enabled = index != -1 && index + 1 < recipientsListBox.Items.Count;
+
+            IdentityFile file = (recipientsListBox.SelectedItem as RecipientItem)?.File;
+            storeIdentityFileCheckBox.Enabled = file != null;
+            storeIdentityFileCheckBox.Checked = file != null && file.IsStored;
+        }
+
+        // Not CheckedChanged, which is also raised when another recipient is selected.
+        private void storeIdentityFileCheckBox_Click(object sender, EventArgs e)
+        {
+            IdentityFile file = (recipientsListBox.SelectedItem as RecipientItem)?.File;
+
+            if (file == null)
+            {
+                return;
+            }
+
+            if (!file.IsStored && file.Problem != null)
+            {
+                MessageService.ShowWarning(file.Path, file.Problem);
+            }
+            else if (file.IsStored || MessageService.AskYesNo(file.Path + MessageService.NewParagraph + file.Warning +
+                MessageService.NewParagraph + "Store it in the database?", null, false, MessageBoxIcon.Warning))
+            {
+                file.IsStored = !file.IsStored;
+            }
+
+            // Shows the change in the text of each of the file's recipients.
+            for (int i = 0; i < recipientsListBox.Items.Count; i++)
+            {
+                if (((RecipientItem)recipientsListBox.Items[i]).File == file)
+                {
+                    recipientsListBox.Items[i] = recipientsListBox.Items[i];
+                }
+            }
+
+            UpdateRecipientButtons();
         }
 
         private void addRecipientButton_Click(object sender, EventArgs e)
@@ -294,74 +305,101 @@ namespace KeePassagePlugin.Forms
         {
             string path = AskForFile("Add Recipients from Identity File", "KeePassageIdentityFile");
 
-            if (path == null)
+            if (path == null || !TryLoadIdentityFile(path, out IReadOnlyList<IIdentity> identities,
+                out IReadOnlyList<string> listedRecipients, out IdentityFile file))
             {
                 return;
             }
-
-            IReadOnlyList<IIdentity> identities;
-            IReadOnlyList<string> listedRecipients = new string[0];
 
             try
             {
-                identities = IdentityFiles.Load(path, pluginCallbacks, this,
-                    text => listedRecipients = IdentityFiles.FindRecipients(text));
+                foreach (IIdentity identity in identities.Where(identity => !(identity is PluginIdentity)))
+                {
+                    IRecipient recipient = IdentityFiles.GetRecipient(identity);
+                    AddRecipient(new RecipientItem(recipient,
+                        IdentityFiles.Describe(recipient) + " (from " + Path.GetFileName(path) + ")", file));
+                }
+
+                AddPluginRecipients(identities.OfType<PluginIdentity>().ToArray(), listedRecipients, file);
+            }
+            finally
+            {
+                foreach (IIdentity identity in identities)
+                {
+                    identity.Dispose();
+                }
+            }
+        }
+
+        /// <summary>
+        /// Loads an identity file. The caller disposes its identities. Returns false if the user cancelled that, or has
+        /// been told why it failed.
+        /// </summary>
+        bool TryLoadIdentityFile(string path, out IReadOnlyList<IIdentity> identities,
+            out IReadOnlyList<string> listedRecipients, out IdentityFile file)
+        {
+            IReadOnlyList<string> foundRecipients = new string[0];
+            identities = null;
+            listedRecipients = null;
+            file = null;
+
+            try
+            {
+                byte[] bytes = File.ReadAllBytes(path);
+                string passphraseProblem = null;
+                bool isWeak = false;
+                identities = IdentityFiles.Load(bytes, path, pluginCallbacks, this, passphrase =>
+                {
+                    byte[] utf8 = Encoding.UTF8.GetBytes(passphrase);
+                    passphraseProblem = PassphraseRules.FindProblem(utf8, passphrase.Length);
+                    isWeak = PassphraseRules.IsWeak(utf8);
+                    MemUtil.ZeroByteArray(utf8);
+                }, text => foundRecipients = IdentityFiles.FindRecipients(text));
+                listedRecipients = foundRecipients;
+                file = GetIdentityFile(path, bytes, identities, passphraseProblem, isWeak);
+                return true;
             }
             catch (OperationCanceledException)
             {
-                return;
+                return false;
             }
             catch (Exception exception)
             {
                 MessageService.ShowWarning(path, exception.Message);
-                return;
+                return false;
             }
-
-            int plugins = 0;
-
-            foreach (IIdentity identity in identities)
-            {
-                IRecipient recipient = IdentityFiles.GetRecipient(identity);
-                identity.Dispose(); // Only the public key is needed here.
-
-                if (recipient == null)
-                {
-                    plugins++;
-                }
-                else
-                {
-                    AddRecipientFromFile(recipient, IdentityFiles.Describe(recipient), path);
-                }
-            }
-
-            if (plugins > 0)
-            {
-                AddPluginRecipients(path, plugins, listedRecipients);
-            }
-        }
-
-        void AddRecipientFromFile(IRecipient recipient, string description, string path)
-        {
-            AddRecipient(new RecipientItem(recipient, description + " (from " + Path.GetFileName(path) + ")",
-                IdentitySource.FromFile(path)));
         }
 
         /// <summary>
         /// Adds the recipients of an identity file's plugin identities. They can't be derived from the identities, so
         /// they are those that the file lists, and the user is asked for the others.
         /// </summary>
-        void AddPluginRecipients(string path, int count, IReadOnlyList<string> listedRecipients)
+        void AddPluginRecipients(PluginIdentity[] identities, IReadOnlyList<string> listedRecipients,
+            IdentityFile file)
         {
-            List<string> recipients = listedRecipients.Where(IsRecipient).ToList();
-
-            if (recipients.Count < count)
+            if (identities.Length == 0)
             {
-                recipients.AddRange(AskForPluginRecipients(path, count - recipients.Count));
+                return;
             }
 
-            foreach (string text in recipients.Distinct())
+            List<string> recipients = listedRecipients.Where(IsRecipient).ToList();
+
+            if (recipients.Count < identities.Length)
             {
-                AddRecipientFromFile(Recipients.ParseOne(text, pluginCallbacks), text, path);
+                recipients.AddRange(AskForPluginRecipients(file.Path, identities.Length - recipients.Count));
+            }
+
+            recipients = recipients.Distinct().ToList();
+
+            if (recipients.Count == 0)
+            {
+                return;
+            }
+
+            foreach (string text in recipients)
+            {
+                AddRecipient(new RecipientItem(Recipients.ParseOne(text, pluginCallbacks),
+                    text + " (from " + Path.GetFileName(file.Path) + ")", file));
             }
         }
 
@@ -408,6 +446,42 @@ namespace KeePassagePlugin.Forms
             {
                 return false;
             }
+        }
+
+        /// <summary>Works out whether an identity file can be stored in the database.</summary>
+        IdentityFile GetIdentityFile(string path, byte[] bytes, IReadOnlyList<IIdentity> identities,
+            string passphraseProblem, bool isWeak)
+        {
+            IdentitySource embedded = EmbeddedIdentities.FromFile(bytes, identities, out string problem);
+            string warning;
+
+            if (!IdentityFiles.IsEncrypted(bytes))
+            {
+                warning = "Anyone who has the database file will be able to see which YubiKey it is for, including " +
+                    "its serial number, and so which databases are for the same one. They can't open the database " +
+                    "without the YubiKey.";
+            }
+            else
+            {
+                warning = (isWeak ? "This file's passphrase is weak. " : string.Empty) +
+                    "Anyone who has the database file can try to guess this file's passphrase, and KeePass's " +
+                    "key derivation settings don't slow that down. Whoever guesses it can open the database, and " +
+                    "anything else that is encrypted to a key in this file, now or later." +
+                    MessageService.NewParagraph + "Only store a file that was made for this database alone, with a " +
+                    "strong passphrase.";
+
+                if (problem == null && passphraseProblem != null)
+                {
+                    problem = "This file's passphrase isn't good enough for a file that is stored in the database: " +
+                        passphraseProblem;
+                }
+            }
+
+            // The same file may already be in the list, for another of its recipients.
+            return recipientsListBox.Items.Cast<RecipientItem>()
+                .Select(item => item.File)
+                .FirstOrDefault(file => file != null && file.Path == path && Equals(file.Embedded, embedded)) ??
+                new IdentityFile(path, embedded, problem, warning);
         }
 
         private void removeRecipientButton_Click(object sender, EventArgs e)
@@ -532,25 +606,62 @@ namespace KeePassagePlugin.Forms
             return dialog.ShowDialog() == DialogResult.OK ? dialog.FileName : null;
         }
 
+        /// <summary>An identity file that recipients came from.</summary>
+        sealed class IdentityFile
+        {
+            public IdentityFile(string path, IdentitySource embedded, string problem, string warning)
+            {
+                Path = path;
+                Embedded = embedded;
+                Problem = problem;
+                Warning = warning;
+            }
+
+            public string Path { get; }
+
+            /// <summary>What it is once stored in the database. Null if its kind can't be.</summary>
+            public IdentitySource Embedded { get; }
+
+            /// <summary>Why it can't be stored in the database, or null.</summary>
+            public string Problem { get; }
+
+            /// <summary>What to know before storing it in the database.</summary>
+            public string Warning { get; }
+
+            /// <summary>Whether the user has chosen to store it in the database.</summary>
+            public bool IsStored { get; set; }
+        }
+
         sealed class RecipientItem
         {
+            readonly IdentitySource source;
+
             public RecipientItem(IRecipient recipient, string display, IdentitySource source = null)
             {
                 Recipient = recipient;
                 Display = display;
-                Source = source;
+                this.source = source;
+            }
+
+            public RecipientItem(IRecipient recipient, string display, IdentityFile file)
+                : this(recipient, display, IdentitySource.FromFile(file.Path))
+            {
+                File = file;
             }
 
             public IRecipient Recipient { get; }
 
             public string Display { get; }
 
-            /// <summary>The identity file or plugin this recipient came from, if any.</summary>
-            public IdentitySource Source { get; }
+            /// <summary>The identity file this recipient came from, if any.</summary>
+            public IdentityFile File { get; }
+
+            /// <summary>Where to get this recipient's identity when opening the database, if that is known.</summary>
+            public IdentitySource Source => File != null && File.IsStored ? File.Embedded : source;
 
             public override string ToString()
             {
-                return Display;
+                return File != null && File.IsStored ? Display + " - stored in the database" : Display;
             }
         }
     }

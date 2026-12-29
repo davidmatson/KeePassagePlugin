@@ -83,6 +83,9 @@ namespace DialogTests
         /// <summary>A recipient that is encrypted to with <see cref="FakePlugin"/>, which its identity opens.</summary>
         public const string KpTestRecipient = "age1kptest1ppppppppe0002e";
 
+        /// <summary>The same, of the YubiKey plugin that it stands in for.</summary>
+        public const string YubiKeyRecipient = "age1yubikey1ppppppppt09a60";
+
         /// <summary>Encrypts text as age -p does.</summary>
         public static byte[] Protect(string text, string passphrase = FilePassphrase)
         {

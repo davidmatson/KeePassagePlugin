@@ -1,6 +1,7 @@
 using KeePass.DataExchange;
 using KeePass.Forms;
 using KeePassLib;
+using KeePassLib.Collections;
 using KeePassLib.Interfaces;
 using KeePassLib.Keys;
 using KeePassLib.Serialization;
@@ -16,6 +17,7 @@ namespace SaveTests
     {
         public const string Format = "KeePass KDBX (2.x)";
         const string keyDotAgeField = "key.age";
+        const string identitiesField = "age.identities";
 
         static string folder;
 
@@ -64,7 +66,8 @@ namespace SaveTests
         /// <summary>Writes a database file.</summary>
         /// <param name="name">Its name, without an extension.</param>
         /// <param name="key">Its master key.</param>
-        /// <param name="ageKey">The key whose key.age to put in it, or null.</param>
+        /// <param name="ageKey">The key whose key.age to put in it, with the identities stored beside that, or null.
+        /// </param>
         /// <param name="settingsAge">When its settings were last changed, in days. When databases are synchronized, or
         /// imported in some ways, the newer settings win, and what plugins store is among them.</param>
         public static string Write(string name, CompositeKey key, AgeKey ageKey = null, int settingsAge = 0)
@@ -76,6 +79,11 @@ namespace SaveTests
             if (ageKey != null)
             {
                 database.PublicCustomData.SetByteArray(keyDotAgeField, ageKey.KeyDotAge);
+
+                if (ageKey.Identities != null)
+                {
+                    database.PublicCustomData.SetByteArray(identitiesField, ageKey.Identities);
+                }
             }
 
             database.SettingsChanged = new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc).AddDays(settingsAge);
@@ -90,11 +98,23 @@ namespace SaveTests
             return Write(name, key.CompositeKey, key, settingsAge);
         }
 
-        /// <summary>Returns the key.age in a database file, or null.</summary>
+        /// <summary>
+        /// Returns the key.age in a database file, or null, having made sure that the identities stored in the file are
+        /// the ones that belong to it.
+        /// </summary>
         public static byte[] ReadKeyDotAge(string path)
         {
-            return PwDatabase.LoadHeader(IOConnectionInfo.FromPath(path)).PublicCustomData
-                .GetByteArray(keyDotAgeField);
+            VariantDictionary data = PwDatabase.LoadHeader(IOConnectionInfo.FromPath(path)).PublicCustomData;
+            byte[] keyDotAge = data.GetByteArray(keyDotAgeField);
+            byte[] identities = data.GetByteArray(identitiesField);
+            byte[] expected = AgeKey.FindIdentities(keyDotAge);
+
+            if (!(identities ?? new byte[0]).SequenceEqual(expected ?? new byte[0]))
+            {
+                throw new InvalidDataException(path + " has the wrong stored identities.");
+            }
+
+            return keyDotAge;
         }
 
         public static bool Opens(string path, CompositeKey key)
