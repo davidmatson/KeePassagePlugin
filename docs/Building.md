@@ -35,3 +35,12 @@ dotnet msbuild KeePassagePlugin -t:InstallPlugin
 ```
 
 This installs into `C:\Program Files\KeePass`, or the folder in `KeePassDir`.
+
+## Testing it
+
+```
+powershell -NoProfile -ExecutionPolicy Bypass -File tests\RunTests.ps1
+```
+
+This builds the plugin and runs all of its tests, on hidden desktops and in a temporary folder.
+[DialogTests](../tests/DialogTests) drives the plugin's dialogs. It uses internal parts of the plugin.

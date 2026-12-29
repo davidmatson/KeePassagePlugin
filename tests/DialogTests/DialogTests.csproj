@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Built and run by RunTests.ps1, which gives KeePassDir. -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net48</TargetFramework>
+    <LangVersion>14</LangVersion>
+  </PropertyGroup>
+
+  <!-- The plugin's own source rather than its DLL, so that its internal types can be used. -->
+  <ItemGroup>
+    <Compile Include="..\..\KeePassagePlugin\**\*.cs" Exclude="..\..\KeePassagePlugin\bin\**;..\..\KeePassagePlugin\obj\**" LinkBase="Plugin" />
+    <EmbeddedResource Include="..\..\KeePassagePlugin\Forms\*.resx" LogicalName="KeePassagePlugin.Forms.%(Filename).resources" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\AgeSharpNetStandard\Age\Age.csproj" />
+    <Reference Include="KeePass">
+      <HintPath>$(KeePassDir)\KeePass.exe</HintPath>
+    </Reference>
+    <Reference Include="System.Windows.Forms" />
+  </ItemGroup>
+
+</Project>
