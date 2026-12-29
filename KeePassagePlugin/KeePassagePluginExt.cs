@@ -2,13 +2,22 @@ using KeePass.Ecas;
 using KeePass.Plugins;
 using KeePassLib;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 
 namespace KeePassagePlugin
 {
     public class KeePassagePluginExt : Plugin
     {
+        // The simple names of the DLLs that ship with the plugin, recorded by the project file.
+        static readonly HashSet<string> shippedAssemblies = new HashSet<string>(
+            typeof(KeePassagePluginExt).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
+                .Where(attribute => attribute.Key == "ShippedAssembly")
+                .Select(attribute => attribute.Value),
+            StringComparer.OrdinalIgnoreCase);
+
         KeePassageProvider provider;
 
         static class EcasEventIDs
@@ -18,6 +27,13 @@ namespace KeePassagePlugin
             });
         }
 
+        public KeePassagePluginExt()
+        {
+            // Not in Initialize: before calling that, KeePass checks the plugin's compatibility by loading every
+            // type it refers to, which already needs the DLLs that ship with it.
+            AppDomain.CurrentDomain.AssemblyResolve += CurrentDomain_AssemblyResolve;
+        }
+
         public override bool Initialize(IPluginHost host)
         {
             if (host == null)
@@ -25,7 +41,6 @@ namespace KeePassagePlugin
                 return false;
             }
 
-            AppDomain.CurrentDomain.AssemblyResolve += CurrentDomain_AssemblyResolve;
             provider = new KeePassageProvider(host);
             host.KeyProviderPool.Add(provider);
             host.TriggerSystem.Enabled = true;
@@ -38,20 +53,19 @@ namespace KeePassagePlugin
             return Directory.GetParent(typeof(KeePassagePluginExt).Assembly.Location).FullName;
         }
 
-
-        Assembly CurrentDomain_AssemblyResolve(object sender, ResolveEventArgs args)
+        /// <summary>
+        /// Loads the plugin's own copy of a DLL it ships, whatever version was asked for. The library's
+        /// dependencies ask for several versions of the same DLLs, and KeePass has no binding redirects for them.
+        /// This event is raised for the whole process, so anything the plugin doesn't ship is left alone.
+        /// </summary>
+        static Assembly CurrentDomain_AssemblyResolve(object sender, ResolveEventArgs args)
         {
-            if (args.Name == "System.Buffers, Version=4.0.2.0, Culture=neutral, PublicKeyToken=cc7b13ffcd2ddd51")
-            {
-                return Assembly.LoadFile(Path.Combine(GetAssemblyDirectory(), "System.Buffers.dll"));
-            }
+            string name = new AssemblyName(args.Name).Name;
 
-            if (args.Name.StartsWith("System.Memory,"))
-            {
-                return Assembly.LoadFile(Path.Combine(GetAssemblyDirectory(), "System.Memory.dll"));
-            }
-
-            return null;
+            // LoadFrom, unlike LoadFile, returns the copy that is already loaded, if there is one.
+            return shippedAssemblies.Contains(name)
+                ? Assembly.LoadFrom(Path.Combine(GetAssemblyDirectory(), name + ".dll"))
+                : null;
         }
 
         void TriggerSystem_RaisingEvent(object sender, EcasRaisingEventArgs e)

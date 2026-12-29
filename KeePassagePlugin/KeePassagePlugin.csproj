@@ -2,24 +2,29 @@
 
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <LangVersion>14</LangVersion>
     <Product>KeePass Plugin</Product>
     <Company>David Matson</Company>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="BouncyCastle.Cryptography" Version="2.6.2" />
-    <PackageReference Include="System.Memory" Version="4.5.5" />
+    <ProjectReference Include="..\AgeSharpNetStandard\Age\Age.csproj" />
   </ItemGroup>
 
   <ItemGroup>
-    <Reference Include="Age">
-      <HintPath>..\AgeSharpNetStandard\Age\bin\Release\netstandard2.0\Age.dll</HintPath>
-    </Reference>
     <Reference Include="KeePass">
       <HintPath>..\..\..\..\..\..\Program Files\KeePass\KeePass.exe</HintPath>
       <Private>False</Private>
     </Reference>
     <Reference Include="System.Windows.Forms" />
   </ItemGroup>
+
+  <!-- Records the name of each DLL that ships beside the plugin, for KeePassagePluginExt's assembly resolving. -->
+  <Target Name="RecordShippedAssemblies" BeforeTargets="GetAssemblyAttributes" DependsOnTargets="ResolveAssemblyReferences">
+    <ItemGroup>
+      <ShippedAssembly Include="@(ReferenceCopyLocalPaths)" Condition="'%(Extension)' == '.dll'" />
+      <AssemblyMetadata Include="ShippedAssembly" Value="%(ShippedAssembly.Filename)" />
+    </ItemGroup>
+  </Target>
 
 </Project>

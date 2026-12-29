@@ -1,5 +1,4 @@
-using Age;
-using Age.Recipients;
+using AgeSharp;
 using KeePass.UI;
 using KeePassLib.Serialization;
 using KeePassLib.Utility;
@@ -36,13 +35,15 @@ namespace KeePassagePlugin.Forms
         void okButton_Click(object sender, EventArgs e)
         {
             byte[] passphrase = passphraseSecureTextBox.TextEx.ReadUtf8();
-            IIdentity identity = new ScryptRecipient(passphrase);
 
             try
             {
-                result = resultProvider.Create(identity);
+                using (Passphrase identity = Passphrase.FromUtf8(passphrase))
+                {
+                    result = resultProvider.Create(identity);
+                }
             }
-            catch (NoIdentityMatchException)
+            catch (NoIdentityMatchException exception) when (exception.IsIncorrectPassphrase)
             {
                 MessageService.ShowWarning("The passphrase is incorrect.");
                 DialogResult = DialogResult.None;
@@ -51,6 +52,10 @@ namespace KeePassagePlugin.Forms
             {
                 MessageService.ShowWarning(exception);
                 DialogResult = DialogResult.None;
+            }
+            finally
+            {
+                MemUtil.ZeroByteArray(passphrase);
             }
         }
 

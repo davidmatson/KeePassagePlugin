@@ -1,3 +1,4 @@
 <Solution>
+  <Project Path="AgeSharpNetStandard/Age/Age.csproj" />
   <Project Path="KeePassagePlugin/KeePassagePlugin.csproj" />
 </Solution>

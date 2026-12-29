@@ -1,5 +1,4 @@
-using Age;
-using Age.Recipients;
+using AgeSharp;
 using System.IO;
 
 namespace KeePassagePlugin
@@ -24,7 +23,7 @@ namespace KeePassagePlugin
             using (MemoryStream inputStream = MemoryStreamFactory.Create(ciphertext))
             using (MemoryStream outputStream = new MemoryStream())
             {
-                AgeEncrypt.Decrypt(inputStream, outputStream, identities);
+                new Identities(identities).Decrypt(inputStream, outputStream);
                 outputStream.Flush();
                 outputStream.Position = 0;
                 return outputStream.ReadBytesToEnd();

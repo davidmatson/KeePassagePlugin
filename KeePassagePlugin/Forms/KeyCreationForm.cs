@@ -1,4 +1,4 @@
-using Age.Recipients;
+using AgeSharp;
 using KeePass;
 using KeePass.Resources;
 using KeePass.UI;
@@ -61,13 +61,7 @@ namespace KeePassagePlugin.Forms
 
             if (textLength == 0)
             {
-                if (!MessageService.AskYesNo(KPRes.EmptyMasterPw +
-                    MessageService.NewParagraph + KPRes.EmptyMasterPwHint +
-                    MessageService.NewParagraph + KPRes.EmptyMasterPwQuestion,
-                    null, false))
-                {
-                    return ValidationResult.CreateInvalid();
-                }
+                return ValidationResult.CreateInvalid("The passphrase can't be empty.");
             }
 
             const uint QualityBitsWeak = 79;
@@ -135,7 +129,17 @@ namespace KeePassagePlugin.Forms
                 result = null;
             }
 
-            result = resultProvider.Create(new ScryptRecipient(passphrase));
+            try
+            {
+                using (Passphrase recipient = Passphrase.FromUtf8(passphrase))
+                {
+                    result = resultProvider.Create(recipient);
+                }
+            }
+            finally
+            {
+                MemUtil.ZeroByteArray(passphrase);
+            }
         }
 
         void cancelButton_Click(object sender, EventArgs e)
