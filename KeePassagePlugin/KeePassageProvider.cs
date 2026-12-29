@@ -2,6 +2,7 @@ using KeePass.Plugins;
 using KeePassagePlugin.Forms;
 using KeePassLib;
 using KeePassLib.Keys;
+using KeePassLib.Utility;
 using System;
 
 namespace KeePassagePlugin
@@ -39,6 +40,15 @@ namespace KeePassagePlugin
             {
                 PwDatabase database = PwDatabase.LoadHeader(ctx.DatabaseIOInfo);
                 byte[] keyDotAge = database.PublicCustomData.GetByteArray(keyDotAgeFieldName);
+
+                if (keyDotAge == null)
+                {
+                    MessageService.ShowWarning(ctx.DatabasePath,
+                        "This database does not contain an age-encrypted key, so it was not protected " +
+                        "using the age key provider. Choose a different key source.");
+                    return null;
+                }
+
                 KeyPromptFormResult result = KeyPromptForm.ShowDialogTyped(ctx.DatabaseIOInfo,
                     new KeyPromptFormResultProvider(keyDotAge));
 

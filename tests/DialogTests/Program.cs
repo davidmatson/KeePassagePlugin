@@ -17,6 +17,7 @@ namespace DialogTests
             ["passphrase"] = PassphraseTests.Creating,
             ["passphrase-refused"] = PassphraseTests.Refused,
             ["title"] = PassphraseTests.Title,
+            ["no-age-key"] = PassphraseTests.NoAgeKey,
         };
 
         [STAThread]

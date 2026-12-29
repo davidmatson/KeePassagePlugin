@@ -1,12 +1,15 @@
 using KeePass.UI;
 using KeePassagePlugin;
 using KeePassagePlugin.Forms;
+using KeePassLib;
+using KeePassLib.Keys;
 using KeePassLib.Security;
 using KeePassLib.Serialization;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.Serialization;
 using System.Windows.Forms;
 using static DialogTests.Driver;
 using static DialogTests.Results;
@@ -85,6 +88,24 @@ namespace DialogTests
                 Saw("BOX The passphrase can't be empty."));
             Check("  and the dialog stays open for another", CreateWith(string.Empty, passphrase) != null &&
                 Saw("BOX The passphrase can't be empty."));
+        }
+
+        public static void NoAgeKey()
+        {
+            PwDatabase database = new PwDatabase();
+            CompositeKey password = new CompositeKey();
+            password.AddUserKey(new KcpPassword("p"));
+            IOConnectionInfo file = IOConnectionInfo.FromPath(Path.Combine(Folder, "password.kdbx"));
+            database.New(file, password);
+            database.Save(null);
+            database.Close();
+
+            Expect(1);
+            // Without its constructor, which needs KeePass.
+            var provider = (KeePassageProvider)FormatterServices.GetUninitializedObject(typeof(KeePassageProvider));
+            byte[] key = provider.GetKey(new KeyProviderQueryContext(file, false, false));
+            Check("a database without an age key: the user is told", key == null &&
+                Saw("does not contain an age-encrypted key"));
         }
     }
 }
