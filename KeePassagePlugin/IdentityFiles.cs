@@ -225,8 +225,8 @@ namespace KeePassagePlugin
         {
             try
             {
-                bool unwrapped = inner.TryUnwrap(stanzas, fileKey);
-                callbacks?.ThrowIfCancelled();
+                bool unwrapped = callbacks.TryUnwrap(inner, stanzas, fileKey);
+                callbacks.ThrowIfCancelled();
                 return unwrapped;
             }
             catch (OperationCanceledException)
@@ -235,7 +235,7 @@ namespace KeePassagePlugin
             }
             catch (Exception exception)
             {
-                callbacks?.ThrowIfCancelled();
+                callbacks.ThrowIfCancelled();
                 errors.Add(description + ": " + exception.Message);
                 return false;
             }
@@ -291,7 +291,7 @@ namespace KeePassagePlugin
                     return true;
                 }
 
-                callbacks?.ThrowIfCancelled();
+                callbacks.ThrowIfCancelled();
             }
 
             return false;
@@ -303,7 +303,7 @@ namespace KeePassagePlugin
             {
                 try
                 {
-                    return identity.TryUnwrap(stanzas, fileKey);
+                    return callbacks.TryUnwrap(identity, stanzas, fileKey);
                 }
                 catch (AgeIncorrectPassphraseException)
                 {

@@ -138,6 +138,56 @@ namespace DialogTests
                 Opens(NewKey("x.txt"), IdentitySource.FromPlugin("no-such-plugin"), FromFile("x.txt")) && Saw());
         }
 
+        /// <summary>A plugin that can't decrypt, such as with a YubiKey that wasn't touched in time.</summary>
+        public static void TryingAgain()
+        {
+            const string failed = "BOX plugin stanza error: can't decrypt";
+            const string pin = "PROMPT Enter PIN";
+            KeyCreationFormResult key = NewKey("kptest");
+
+            // How the plugin behaves the first time, and once the user has chosen to try again.
+            bool OpensAfter(string first, string second, params string[] answers)
+            {
+                Expect(1, answers);
+                FakePlugin.Mode = first;
+                AfterBox = text => FakePlugin.Mode = second;
+                return Opens(key, KpTest);
+            }
+
+            Check("if a plugin can't decrypt, it can be tried again, with the same PIN",
+                OpensAfter("secret-fail", "secret", "1234") && Saw(pin, failed) && Seen[1].Contains("NFC reader") &&
+                FakePlugin.Starts == 2 && FakePlugin.Log.Count(line => line == "answer ok 1234") == 2);
+            Check("  also if that was entered after one that was too short",
+                OpensAfter("secret-short-fail", "secret", "1", "1234") &&
+                Saw(pin, "PROMPT PIN was too short", failed) && FakePlugin.Log.Last() == "answer ok 1234");
+            Check("  if the plugin then asks again, so is the user",
+                OpensAfter("secret-fail", "secret-short", "1234", "5678") &&
+                Saw(pin, failed, "PROMPT PIN was too short") && FakePlugin.Log.Last() == "answer ok 5678");
+            Check("  and any other error then ends it",
+                !OpensAfter("secret-fail", "error", "1234") && Saw(pin, failed, noMatch) && FakePlugin.Starts == 2);
+
+            Expect(1, "1234");
+            FakePlugin.Mode = "secret-fail";
+            int failures = 0;
+            AfterBox = text => FakePlugin.Mode = ++failures < 3 ? "secret-fail" : "secret";
+            Check("it can be tried again more than once",
+                Opens(key, KpTest) && Saw(pin, failed, failed, failed) && FakePlugin.Starts == 4);
+
+            Expect(2, "1234", "5678");
+            FakePlugin.Mode = "secret-fail";
+            AnswersNo = true;
+            BeforeOk = form => FakePlugin.Mode = Seen.Count == 0 ? "secret-fail" : "secret";
+            Check("on No, it isn't, and the PIN is asked for again the next time",
+                Opens(key, KpTest) && Saw(pin, failed, noMatch, pin) && FakePlugin.Starts == 2 &&
+                FakePlugin.Log.Last() == "answer ok 5678");
+
+            Expect(1, "1234");
+            FakePlugin.Mode = "secret-fail";
+            AnswersNo = true;
+            Check("  and a later identity is tried", Opens(NewKey("kptest", "x.txt"), KpTest, FromFile("x.txt")) &&
+                Saw(pin, failed));
+        }
+
         public static void PluginRunsOnce()
         {
             string file = PathOf("plugin-protected.txt");

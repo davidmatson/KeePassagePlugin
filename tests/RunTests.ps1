@@ -95,19 +95,15 @@ try {
     Copy-Item "$root\path\age-plugin-kptest.exe" "$root\path\age-plugin-yubikey.exe"
     $env:PATH = "$root\path;$oldPath"
 
-    $dialogGroups = & $dialogTests list
     $tests = @(
-        # The slowest first, so that none is left running alone at the end.
-        foreach ($group in $dialogGroups | Where-Object { $_ -like 'create*' -or $_ -like 'store*' }) {
-            @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
-        }
+        # The slowest first.
         foreach ($identities in 'all', 'odd', 'even') {
             foreach ($group in 'import', 'export', 'synchronize', 'save') {
                 @{ Name = "save $group, identities stored for $identities keys"; Start = 'Start-SaveTest'
                     Arguments = @($group, $identities) }
             }
         }
-        foreach ($group in $dialogGroups | Where-Object { $_ -notlike 'create*' -and $_ -notlike 'store*' }) {
+        foreach ($group in & $dialogTests list) {
             @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
         }
         if (Test-Path "$AgeDir\age-plugin-batchpass.exe") {

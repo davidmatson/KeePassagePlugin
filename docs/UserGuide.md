@@ -107,6 +107,10 @@ This needs [age-plugin-yubikey](https://github.com/str4d/age-plugin-yubikey) on 
 If the YubiKey isn't plugged in, the plugin asks for it. Choose No to skip it and go on to the next identity in the
 list.
 
+On an NFC reader, being on the reader takes the place of a touch, if the YubiKey's age key needs one, but only for the
+first 15 seconds, which entering the PIN can use up. The plugin then offers to try again: lift the YubiKey off, put it
+back, and choose Yes. The plugin enters the same PIN for you. It keeps the PIN only until it is done with that YubiKey.
+
 age-plugin-yubikey 0.6.0 makes keys with `age1tagpq1...` recipients by default. Encrypting to one doesn't need the
 YubiKey or its plugin. Opening the database needs both.
 

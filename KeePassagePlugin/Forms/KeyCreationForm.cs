@@ -413,12 +413,14 @@ namespace KeePassagePlugin.Forms
                 "Check now that this file can open what is encrypted to its recipient?" +
                 MessageService.NewParagraph + string.Join(MessageService.NewLine, recipients) +
                 MessageService.NewParagraph + "This runs the plugin, which may ask for a security key, a PIN or a " +
-                "touch. If you choose No and the recipient is wrong, this file won't open the database.");
+                "touch (or a tap on an NFC reader). If you choose No and the recipient is wrong, this file won't " +
+                "open the database.");
 
             foreach (string text in recipients)
             {
                 IRecipient recipient = Recipients.ParseOne(text, pluginCallbacks);
-                string problem = isChecked ? FindMismatch(recipient, identities) : null;
+                string problem = isChecked ? FindMismatch(recipient, new LazyIdentityFile(
+                    IdentityFiles.Quote(file.Path), () => identities, pluginCallbacks, this)) : null;
 
                 if (problem == null || MessageService.AskYesNo(text + MessageService.NewParagraph + problem +
                     MessageService.NewParagraph + "Add this recipient anyway?", null, false, MessageBoxIcon.Warning))
@@ -566,9 +568,9 @@ namespace KeePassagePlugin.Forms
         }
 
         /// <summary>
-        /// Encrypts something to a recipient, and has the identities decrypt it. Returns what went wrong, or null.
+        /// Encrypts something to a recipient, and has the identity decrypt it. Returns what went wrong, or null.
         /// </summary>
-        string FindMismatch(IRecipient recipient, params IIdentity[] identities)
+        string FindMismatch(IRecipient recipient, IIdentity identity)
         {
             Cursor = Cursors.WaitCursor;
 
@@ -576,7 +578,7 @@ namespace KeePassagePlugin.Forms
             {
                 KeyCreationFormResult key = pluginCallbacks.Run(() => resultProvider.Create(recipient));
                 pluginCallbacks.Run(() =>
-                    new KeyPromptFormResultProvider(key.EncryptedMasterKey).Create(identities));
+                    new KeyPromptFormResultProvider(key.EncryptedMasterKey).Create(identity));
                 return null;
             }
             catch (OperationCanceledException)

@@ -17,6 +17,7 @@ namespace DialogTests
             ["open-ssh"] = OpeningTests.SshKeys,
             ["open-files"] = OpeningTests.IdentityFiles,
             ["open-plugins"] = OpeningTests.Plugins,
+            ["open-retry"] = OpeningTests.TryingAgain,
             ["open-plugin-once"] = OpeningTests.PluginRunsOnce,
             ["open-waiting"] = OpeningTests.Waiting,
             ["open-busy"] = OpeningTests.BusyDialog,

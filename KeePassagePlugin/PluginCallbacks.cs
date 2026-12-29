@@ -2,6 +2,7 @@ using AgeSharp;
 using KeePassagePlugin.Forms;
 using KeePassLib.Utility;
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Threading;
 using System.Windows.Forms;
@@ -16,6 +17,12 @@ namespace KeePassagePlugin
     {
         const string title = "age plugin";
 
+        /// <summary>
+        /// How the library's message starts if a plugin couldn't decrypt. If the plugin didn't find its security key,
+        /// or the PIN was wrong, that is an "identity error" instead.
+        /// </summary>
+        const string decryptionFailure = "plugin stanza error: ";
+
         readonly Form owner;
         Form messageForm;
         Label messageLabel;
@@ -23,6 +30,12 @@ namespace KeePassagePlugin
         bool running;
         volatile bool cancelled;
         volatile CancellationTokenSource cancellation = new CancellationTokenSource();
+
+        // For TryUnwrap: the last secret that the plugin was given, and what it was asked for with.
+        bool keepsSecret;
+        bool reusesSecret;
+        char[] secret;
+        string secretPrompt;
 
         public PluginCallbacks(Form owner)
         {
@@ -71,6 +84,78 @@ namespace KeePassagePlugin
             }
         }
 
+        /// <summary>
+        /// Has an identity unwrap a file key. If it is a plugin's and the plugin can't decrypt, the user may have it
+        /// try again, without entering the PIN again.
+        /// </summary>
+        /// <remarks>
+        /// A security key on an NFC reader takes being there as its touch, but only for some seconds (15 for a YubiKey)
+        /// after the reader powers it up. That is before age-plugin-yubikey asks for the PIN, so that entering it may
+        /// take too long.
+        /// </remarks>
+        public bool TryUnwrap(IIdentity identity, IReadOnlyList<Stanza> stanzas, Span<byte> fileKey)
+        {
+            if (!(identity is PluginIdentity))
+            {
+                return identity.TryUnwrap(stanzas, fileKey);
+            }
+
+            keepsSecret = true;
+
+            try
+            {
+                while (true)
+                {
+                    try
+                    {
+                        return identity.TryUnwrap(stanzas, fileKey);
+                    }
+                    catch (AgePluginException exception) when (!cancelled &&
+                        exception.Message.StartsWith(decryptionFailure, StringComparison.Ordinal))
+                    {
+                        if (!AskToRetry(exception.Message))
+                        {
+                            throw;
+                        }
+
+                        reusesSecret = secret != null;
+                    }
+                }
+            }
+            finally
+            {
+                keepsSecret = false;
+                reusesSecret = false;
+                KeepSecret(null, null);
+            }
+        }
+
+        bool AskToRetry(string problem)
+        {
+            string question = problem + MessageService.NewParagraph + "The security key may not have been touched in " +
+                "time. If it is on an NFC reader, lift it off, put it back, and then choose Yes. If it is plugged " +
+                "in, choose Yes, and touch it when it blinks." + MessageService.NewParagraph + "Try again?" +
+                (secret != null ? " You don't have to enter the PIN again." : string.Empty);
+
+            return UiThread.Invoke(owner, () =>
+            {
+                ThrowIfCancelled();
+                HideMessage();
+                return MessageService.AskYesNo(question, title);
+            });
+        }
+
+        void KeepSecret(char[] value, string prompt)
+        {
+            if (secret != null)
+            {
+                Array.Clear(secret, 0, secret.Length);
+            }
+
+            secret = value;
+            secretPrompt = prompt;
+        }
+
         /// <summary>Ends the plugin that is running, once the user cancels it.</summary>
         public CancellationToken CancellationToken => cancellation.Token;
 
@@ -98,7 +183,25 @@ namespace KeePassagePlugin
 
         public char[] RequestSecret(string plugin, string prompt)
         {
-            return Ask(prompt, secret: true)?.ToCharArray();
+            // Only once for each time that it is tried again: if the plugin asks again, there is something wrong with
+            // it, and sending a wrong PIN repeatedly would block the security key. The prompt that it was entered for
+            // may have started with what was wrong with the one before, such as that it was too short.
+            bool reuses = reusesSecret && secretPrompt.EndsWith(prompt, StringComparison.Ordinal);
+            reusesSecret = false;
+
+            if (reuses)
+            {
+                return (char[])secret.Clone(); // The library clears what it is given.
+            }
+
+            char[] value = Ask(prompt, secret: true)?.ToCharArray();
+
+            if (keepsSecret)
+            {
+                KeepSecret((char[])value?.Clone(), prompt);
+            }
+
+            return value;
         }
 
         string Ask(string prompt, bool secret)
@@ -147,7 +250,7 @@ namespace KeePassagePlugin
                 if (running && !cancelled && !hasMessage)
                 {
                     ShowMessage(plugin, "Waiting for age-plugin-" + plugin +
-                        ". If it uses a security key, you may need to touch it.");
+                        ". If it uses a security key, you may need to touch it, or to hold it to the NFC reader.");
                 }
             }));
         }

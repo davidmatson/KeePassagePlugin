@@ -16,6 +16,9 @@ namespace FakePlugin
     /// <item>error: it reports an error.</item>
     /// <item>secret, public: it asks for a PIN, hidden or not, and reports an error if it gets none. With -quiet after
     /// it, it ends without an error instead, and with -again, it asks twice.</item>
+    /// <item>secret-fail: it asks for a PIN, and then reports that it can't decrypt. It does encrypt.</item>
+    /// <item>secret-short: it asks for a PIN, and calls it too short and asks again. With -fail after it, it then
+    /// reports that it can't decrypt.</item>
     /// <item>secret-hang: it asks for a PIN and then hangs.</item>
     /// <item>confirm: it asks for a YubiKey to be inserted, as age-plugin-yubikey does, and gives up on No.</item>
     /// <item>slow: it takes longer than the five seconds after which the user is told that it is waiting.</item>
@@ -100,7 +103,7 @@ namespace FakePlugin
             switch (mode)
             {
                 case "error":
-                    ReportError(errorKind, "no token inserted");
+                    ReportError(errorKind, "no token inserted", "0");
                     return false;
                 case "confirm":
                     return Confirm("Please insert YubiKey", "YubiKey is plugged in", "Skip this YubiKey");
@@ -120,7 +123,9 @@ namespace FakePlugin
                     return false;
             }
 
-            if (!mode.StartsWith("secret") && !mode.StartsWith("public"))
+            bool isForDecrypting = mode.EndsWith("-fail");
+
+            if (!mode.StartsWith("secret") && !mode.StartsWith("public") || isForDecrypting && errorKind != "identity")
             {
                 return true;
             }
@@ -128,9 +133,20 @@ namespace FakePlugin
             string request = mode.StartsWith("secret") ? "request-secret" : "request-public";
             bool hasPin = AskForPin(request) || mode.EndsWith("-again") && AskForPin(request);
 
+            if (hasPin && mode.StartsWith("secret-short"))
+            {
+                hasPin = AskForPin(request, "PIN was too short. Enter PIN");
+            }
+
             if (!hasPin && !mode.EndsWith("-quiet"))
             {
-                ReportError(errorKind, "PIN required");
+                ReportError(errorKind, "PIN required", "0");
+            }
+
+            if (hasPin && isForDecrypting)
+            {
+                ReportError("stanza", "can't decrypt", "0", "0");
+                return false;
             }
 
             if (hasPin && mode == "secret-hang")
@@ -141,9 +157,9 @@ namespace FakePlugin
             return hasPin;
         }
 
-        static bool AskForPin(string request)
+        static bool AskForPin(string request, string prompt = "Enter PIN")
         {
-            Write(request, body: Encoding.UTF8.GetBytes("Enter PIN"));
+            Write(request, body: Encoding.UTF8.GetBytes(prompt));
             Stanza answer = Read();
             Log("answer " + answer.Type + " " + Encoding.UTF8.GetString(answer.Body));
             return answer.Type == "ok";
@@ -164,9 +180,9 @@ namespace FakePlugin
             Read();
         }
 
-        static void ReportError(string kind, string message)
+        static void ReportError(string kind, string message, params string[] indexes)
         {
-            Write("error", new[] { kind, "0" }, Encoding.UTF8.GetBytes(message));
+            Write("error", new[] { kind }.Concat(indexes).ToArray(), Encoding.UTF8.GetBytes(message));
             Read();
         }
 

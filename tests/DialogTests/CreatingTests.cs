@@ -227,6 +227,16 @@ namespace DialogTests
             Check("  and cancelling its PIN isn't a pass", key != null &&
                 Saw("Check now", "PROMPT Enter PIN", "The check was cancelled", lockout));
 
+            key = Create(1, form =>
+            {
+                FakePlugin.Mode = "secret-fail";
+                AfterBox = text => FakePlugin.Mode = text.Contains("can't decrypt") ? "secret" : "secret-fail";
+                AddFile(form, "plugin.txt");
+                FakePlugin.Mode = null;
+            }, "1234");
+            Check("  if it can't decrypt, it can be tried again with the same PIN, which then is a pass", key != null &&
+                Saw("Check now", "PROMPT Enter PIN", "can't decrypt"));
+
             File.WriteAllText(PathOf("plugin.txt"), $"{KpTestRecipient}\n{identity}\n{identity}\n");
             items = ItemsAfter(form => AddFile(form, "plugin.txt"), x);
             Check("only the recipients that are missing are asked for, and each is checked",
