@@ -6,7 +6,7 @@ using System.Windows.Forms;
 namespace DialogTests
 {
     /// <summary>
-    /// Drives the plugin's real dialogs, answering the message boxes that come up:
+    /// Drives the plugin's real dialogs, answering the prompts and message boxes that come up:
     /// DialogTests GROUP FOLDER runs a group of tests in an empty folder, and writes the results to results.log there.
     /// DialogTests list lists the groups. They don't share anything, so they can run at the same time.
     /// </summary>
@@ -14,10 +14,15 @@ namespace DialogTests
     {
         static readonly Dictionary<string, Action> groups = new Dictionary<string, Action>
         {
+            ["open-ssh"] = OpeningTests.SshKeys,
+            ["open-files"] = OpeningTests.IdentityFiles,
+            ["create"] = CreatingTests.Recipients,
+            ["create-order"] = CreatingTests.Order,
             ["passphrase"] = PassphraseTests.Creating,
             ["passphrase-refused"] = PassphraseTests.Refused,
             ["title"] = PassphraseTests.Title,
             ["no-age-key"] = PassphraseTests.NoAgeKey,
+            ["button-sizes"] = ButtonSizeTests.Fit,
         };
 
         [STAThread]
@@ -35,8 +40,9 @@ namespace DialogTests
             {
                 try
                 {
-                    PassphraseTests.Folder = folder;
+                    TestFiles.Folder = folder;
                     KeePass.Program.Config.Security.MasterPassword.MinimumLength = 0;
+                    Native.SetProcessDPIAware();
                     Application.EnableVisualStyles();
                     Application.SetCompatibleTextRenderingDefault(false); // As KeePass does.
                     Driver.Start();

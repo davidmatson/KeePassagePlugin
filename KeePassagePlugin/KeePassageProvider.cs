@@ -48,14 +48,25 @@ namespace KeePassagePlugin
                     return null;
                 }
 
-                KeyPromptFormResult result = KeyPromptForm.ShowDialogTyped(ctx.DatabaseIOInfo,
-                    new KeyPromptFormResultProvider(keyDotAge));
+                var resultProvider = new KeyPromptFormResultProvider(keyDotAge);
+
+                if (AgeHeaderInspector.IsPassphraseProtected(keyDotAge))
+                {
+                    KeyPromptFormResult passphraseResult = KeyPromptForm.ShowDialogTyped(ctx.DatabaseIOInfo,
+                        resultProvider);
+                    return passphraseResult?.MasterKey;
+                }
+
+                KeyPromptFormResult result = IdentitiesPromptForm.ShowDialogTyped(ctx.DatabaseIOInfo,
+                    resultProvider, IdentitySourceStore.Load(ctx.DatabaseIOInfo),
+                    out IReadOnlyList<IdentitySource> sources);
 
                 if (result == null)
                 {
                     return null;
                 }
 
+                IdentitySourceStore.Save(ctx.DatabaseIOInfo, sources);
                 return result.MasterKey;
             }
         }
@@ -72,7 +83,7 @@ namespace KeePassagePlugin
         /// </summary>
         public void AttachPendingKey(PwDatabase database)
         {
-            AttachKey(database, key => true);
+            AttachKey(database, database?.IOConnectionInfo, key => true);
         }
 
         /// <summary>
@@ -83,11 +94,11 @@ namespace KeePassagePlugin
         /// <param name="file">The file that is about to be written, which may be any.</param>
         public void AttachExportedKey(PwDatabase database, IOConnectionInfo file)
         {
-            AttachKey(database,
+            AttachKey(database, file,
                 key => string.Equals(key.File?.Path, file.Path, StringComparison.OrdinalIgnoreCase));
         }
 
-        void AttachKey(PwDatabase database, Predicate<KeyCreationFormResult> isCandidate)
+        void AttachKey(PwDatabase database, IOConnectionInfo file, Predicate<KeyCreationFormResult> isCandidate)
         {
             if (pendingKeys.Count == 0 || database == null || database.MasterKey == null)
             {
@@ -114,6 +125,12 @@ namespace KeePassagePlugin
                 }
 
                 HeaderFields.WriteKeyDotAge(database, match.EncryptedMasterKey);
+
+                if (match.IdentitySources != null && match.IdentitySources.Count > 0)
+                {
+                    IdentitySourceStore.Save(file, match.IdentitySources);
+                }
+
                 pendingKeys.Remove(match);
                 MemUtil.ZeroByteArray(match.MasterKey);
             }

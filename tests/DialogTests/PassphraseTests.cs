@@ -6,12 +6,14 @@ using KeePassLib.Keys;
 using KeePassLib.Security;
 using KeePassLib.Serialization;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
+using static DialogTests.CreatingTests;
 using static DialogTests.Driver;
+using static DialogTests.OpeningTests;
 using static DialogTests.Results;
+using static DialogTests.TestFiles;
 
 namespace DialogTests
 {
@@ -19,12 +21,6 @@ namespace DialogTests
     static class PassphraseTests
     {
         const string passphrase = "correct horse \u00E9 battery staple 42!";
-
-        /// <summary>The folder for the test's files.</summary>
-        public static string Folder { get; set; }
-
-        /// <summary>The database that is supposedly being opened or created. There is no such file.</summary>
-        static IOConnectionInfo Database => IOConnectionInfo.FromPath(Path.Combine(Folder, "test.kdbx"));
 
         static void SetPassphrase(Form form, string field, string text)
         {
@@ -40,6 +36,7 @@ namespace DialogTests
             Expect(passphrases.Length);
             BeforeOk = form =>
             {
+                Get<RadioButton>(form, "passphraseRadioButton").Checked = true;
                 string next = remaining.Dequeue();
                 SetPassphrase(form, "passphraseSecureTextBox", next);
                 SetPassphrase(form, "confirmPasphraseSecureTextBox", next);
@@ -75,9 +72,7 @@ namespace DialogTests
         public static void Title()
         {
             string title = null;
-            Expect(0);
-            Shown = form => title = form.Text;
-            KeyCreationForm.ShowDialogTyped(Database, new KeyCreationFormResultProvider());
+            Create(0, form => title = form.Text);
             Check("the dialog that creates a key shows the database's path", title.EndsWith(" - " + Database.Path));
         }
 
@@ -94,7 +89,7 @@ namespace DialogTests
             PwDatabase database = new PwDatabase();
             CompositeKey password = new CompositeKey();
             password.AddUserKey(new KcpPassword("p"));
-            IOConnectionInfo file = IOConnectionInfo.FromPath(Path.Combine(Folder, "password.kdbx"));
+            IOConnectionInfo file = IOConnectionInfo.FromPath(PathOf("password.kdbx"));
             database.New(file, password);
             database.Save(null);
             database.Close();

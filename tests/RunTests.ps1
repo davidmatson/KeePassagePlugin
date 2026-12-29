@@ -1,12 +1,13 @@
-# Builds the plugin and runs all of its tests. It takes about a minute.
+# Builds the plugin and runs all of its tests. It takes a minute or two.
 #
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\RunTests.ps1
 #
 # The tests use the plugin's real dialogs, and the plugin in a real KeePass, on hidden desktops, so that no windows are
 # seen. They only use a temporary folder, with keys made for the test and copies of KeePass with settings of their own.
-# If something fails, that folder is kept. Needs Windows PowerShell. RecoveryTest.ps1 needs more, and is skipped without it.
+# If something fails, that folder is kept. Needs Windows PowerShell and ssh-keygen. RecoveryTest.ps1 needs more, and is
+# skipped without it.
 param(
-    [string]$Only = '*',                   # The names of the tests to run, such as "dialog passphrase*" or "save *".
+    [string]$Only = '*',                   # The names of the tests to run, such as "dialog cancel-*" or "save *".
     [string]$KeePassDir = $env:KeePassDir, # Or else the KeePass that the build downloads.
     [string]$AgeDir = "$env:ProgramFiles\bin",
     [int]$Parallel = [Math]::Max(2, [Math]::Min(8, [Environment]::ProcessorCount / 2)),
@@ -85,11 +86,16 @@ function Start-RecoveryTest {
 $passed = $false
 
 try {
+    $dialogGroups = & $dialogTests list
     $tests = @(
+        # The slowest first, so that none is left running alone at the end.
+        foreach ($group in $dialogGroups | Where-Object { $_ -like 'create*' }) {
+            @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
+        }
         foreach ($group in 'import', 'export', 'synchronize', 'save') {
             @{ Name = "save $group"; Start = 'Start-SaveTest'; Arguments = @($group) }
         }
-        foreach ($group in & $dialogTests list) {
+        foreach ($group in $dialogGroups | Where-Object { $_ -notlike 'create*' }) {
             @{ Name = "dialog $group"; Start = 'Start-DialogTest'; Arguments = @($group) }
         }
         if (Test-Path "$AgeDir\age-plugin-batchpass.exe") {

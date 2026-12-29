@@ -1,3 +1,4 @@
+using KeePassagePlugin.Forms;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -9,23 +10,33 @@ namespace DialogTests
 {
     /// <summary>
     /// Plays the user. While a dialog of the plugin is open, a timer looks at what is on the screen, notes it, and does
-    /// what the test asked for: it answers message boxes, and clicks OK or Cancel.
+    /// what the test asked for: it answers prompts and message boxes, and clicks OK or Cancel.
     /// </summary>
     static class Driver
     {
         static readonly List<string> seen = new List<string>();
+        static readonly Queue<string> answers = new Queue<string>();
         static readonly HashSet<object> handled = new HashSet<object>();
+        static readonly HashSet<IntPtr> closing = new HashSet<IntPtr>();
         static int remainingOkClicks;
         static bool isBusy;
 
-        /// <summary>The message boxes that the user saw since <see cref="Expect"/>, in order: "BOX ...".</summary>
+        /// <summary>
+        /// What the user saw since <see cref="Expect"/>, in order: "PROMPT ...", and "BOX ..." for a message box.
+        /// </summary>
         public static IReadOnlyList<string> Seen => seen;
+
+        /// <summary>The file to choose in the next file dialog, which is cancelled if this is null.</summary>
+        public static string FileToChoose { get; set; }
 
         /// <summary>Called once the plugin's dialog is shown.</summary>
         public static Action<Form> Shown { get; set; }
 
         /// <summary>Called each time before OK is clicked in the plugin's dialog.</summary>
         public static Action<Form> BeforeOk { get; set; }
+
+        /// <summary>Called before a prompt is answered.</summary>
+        public static Action<Form> BeforeAnswer { get; set; }
 
         public static void Start()
         {
@@ -46,13 +57,24 @@ namespace DialogTests
 
         /// <summary>Prepares for the next dialog.</summary>
         /// <param name="okClicks">How often to click OK in it before cancelling it.</param>
-        public static void Expect(int okClicks)
+        /// <param name="promptAnswers">What to enter in the prompts that come up. Null, or none left, cancels one.
+        /// </param>
+        public static void Expect(int okClicks, params string[] promptAnswers)
         {
             seen.Clear();
+            answers.Clear();
             handled.Clear();
+            closing.Clear();
             remainingOkClicks = okClicks;
+            FileToChoose = null;
             Shown = null;
             BeforeOk = null;
+            BeforeAnswer = null;
+
+            foreach (string answer in promptAnswers)
+            {
+                answers.Enqueue(answer);
+            }
         }
 
         /// <summary>Returns whether the user saw exactly these, given parts of their texts.</summary>
@@ -69,36 +91,81 @@ namespace DialogTests
 
         static void Step()
         {
-            if (Native.FindMessageBoxes().Any(HandleMessageBox))
+            if (Native.FindMessageBoxes().Any(HandleSystemDialog))
             {
                 return;
             }
 
-            Form form = Application.OpenForms.Cast<Form>().FirstOrDefault(f => f.Visible);
-
-            if (form != null && !isBusy && !Native.FindMessageBoxes().Any())
+            foreach (Form form in Application.OpenForms.Cast<Form>().Where(form => form.Visible).ToArray())
             {
-                UsePluginDialog(form);
+                if (form is TextInputForm)
+                {
+                    if (handled.Add(form))
+                    {
+                        AnswerPrompt(form);
+                        return;
+                    }
+                }
+                else if (!isBusy && !Application.OpenForms.OfType<TextInputForm>().Any() &&
+                    !Native.FindMessageBoxes().Any())
+                {
+                    UsePluginDialog(form);
+                    return;
+                }
             }
         }
 
-        /// <summary>Answers a message box. Returns whether there was something to do.</summary>
-        static bool HandleMessageBox(IntPtr box)
+        /// <summary>Handles a message box or a file dialog. Returns whether there was something to do.</summary>
+        static bool HandleSystemDialog(IntPtr dialog)
         {
-            if (!handled.Add(box))
+            IntPtr fileName = Native.FindChildren(dialog, "Edit").FirstOrDefault();
+
+            if (fileName == IntPtr.Zero)
             {
-                return false;
+                if (!handled.Add(dialog))
+                {
+                    return false;
+                }
+
+                string text = string.Join(" ", Native.FindChildren(dialog, "Static").Select(Native.GetText)).Trim();
+                seen.Add("BOX " + text.Replace("\r", string.Empty).Replace("\n", " ").Replace("  ", " "));
+                Native.Click(dialog, DialogResult.Yes, DialogResult.OK);
+                return true;
             }
 
-            string text = string.Join(" ", Native.FindChildren(box, "Static").Select(Native.GetText)).Trim();
-            seen.Add("BOX " + text.Replace("\r", string.Empty).Replace("\n", " ").Replace("  ", " "));
-            Native.Click(box, DialogResult.Yes, DialogResult.OK);
+            // It isn't ready the first time that it is seen.
+            if (!handled.Add(dialog) && !closing.Contains(dialog))
+            {
+                if (FileToChoose != null)
+                {
+                    Native.SetText(fileName, FileToChoose);
+                }
+
+                Native.Click(dialog, FileToChoose != null ? DialogResult.OK : DialogResult.Cancel);
+                FileToChoose = null;
+                closing.Add(dialog);
+            }
+
             return true;
+        }
+
+        static void AnswerPrompt(Form form)
+        {
+            seen.Add("PROMPT " + Find<Label>(form).First().Text);
+            BeforeAnswer?.Invoke(form);
+            string answer = answers.Count > 0 ? answers.Dequeue() : null;
+
+            if (answer != null)
+            {
+                Find<TextBox>(form).First().Text = answer;
+            }
+
+            ClickButton(form, answer != null ? DialogResult.OK : DialogResult.Cancel);
         }
 
         static void UsePluginDialog(Form form)
         {
-            // Clicking OK only returns once message boxes are closed, and this is called again meanwhile.
+            // Clicking OK only returns once the prompts are answered, and this is called again meanwhile.
             isBusy = true;
 
             try
@@ -133,11 +200,12 @@ namespace DialogTests
 
     static class Native
     {
+        const int setText = 0x000C;
         const int command = 0x0111;
 
         delegate bool WindowCallback(IntPtr window, IntPtr parameter);
 
-        /// <summary>Returns the visible message boxes of this thread.</summary>
+        /// <summary>Returns the visible message boxes and file dialogs of this thread.</summary>
         public static List<IntPtr> FindMessageBoxes()
         {
             var found = new List<IntPtr>();
@@ -182,6 +250,11 @@ namespace DialogTests
             return text.ToString();
         }
 
+        public static void SetText(IntPtr window, string text)
+        {
+            SendMessage(window, setText, IntPtr.Zero, text);
+        }
+
         /// <summary>Clicks the first of these buttons that a dialog has, or else Cancel.</summary>
         public static void Click(IntPtr dialog, params DialogResult[] buttons)
         {
@@ -189,6 +262,10 @@ namespace DialogTests
             PostMessage(dialog, command, (IntPtr)(int)(button == DialogResult.None ? DialogResult.Cancel : button),
                 IntPtr.Zero);
         }
+
+        /// <summary>Has this process's windows scaled by Windows Forms, as KeePass's are, not by Windows.</summary>
+        [DllImport("user32")]
+        public static extern bool SetProcessDPIAware();
 
         [DllImport("kernel32")]
         static extern uint GetCurrentThreadId();
@@ -210,6 +287,9 @@ namespace DialogTests
 
         [DllImport("user32")]
         static extern IntPtr GetDlgItem(IntPtr dialog, int id);
+
+        [DllImport("user32", CharSet = CharSet.Unicode)]
+        static extern IntPtr SendMessage(IntPtr window, int message, IntPtr parameter, string text);
 
         [DllImport("user32")]
         static extern bool PostMessage(IntPtr window, int message, IntPtr parameter1, IntPtr parameter2);

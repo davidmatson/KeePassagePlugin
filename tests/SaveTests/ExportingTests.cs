@@ -1,11 +1,15 @@
+using KeePass.DataExchange;
+using KeePass.UI;
 using KeePassLib;
 using KeePassLib.Keys;
+using KeePassLib.Security;
 using KeePassLib.Serialization;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Windows.Forms;
 using static SaveTests.Databases;
 using static SaveTests.KeePassage;
 using static SaveTests.Results;
@@ -17,7 +21,7 @@ namespace SaveTests
     {
         public static Action[] All => new Action[]
         {
-            AfterImporting, OthersAfterImporting, CopyWithNewKey, OthersWithNewKey,
+            AfterImporting, OthersAfterImporting, CopyWithNewKey, OthersWithNewKey, RealDialogs,
         };
 
         /// <summary>Imports with KeePass's own trigger action, which updates its window as the menu does.</summary>
@@ -123,6 +127,79 @@ namespace SaveTests
             ExportWithKey(database, copyKey, copy);
             Check("and so for a key file database", copyKey.Opens(copy) && Save(database) &&
                 OpensWithoutAge(path, keyFile));
+        }
+
+        static void RealDialogs()
+        {
+            // KeePass's own export code and dialogs: the current password, and then a new key from the plugin's dialog.
+            string path = Write("dialogs", Password());
+            string copy = PathOf("dialogs-copy");
+            PwDatabase database = Open(path, Password());
+            AgeKey identityKey = new AgeKey();
+            string recipient = identityKey.Identity.Recipient.ToString();
+            var used = new List<string>();
+            Timer timer = new Timer { Interval = 200 };
+            timer.Tick += (s, e) => UseDialog(recipient, used);
+            timer.Start();
+            bool exported;
+
+            try
+            {
+                PwExportInfo info = new PwExportInfo(database.RootGroup, database);
+                typeof(PwExportInfo).GetProperty("ExportMasterKeySpec", AnyMember).SetValue(info, true);
+                exported = ExportUtil.Export(info, Format, IOConnectionInfo.FromPath(copy));
+            }
+            finally
+            {
+                timer.Stop();
+            }
+
+            UpdateWindow(isModified: false);
+            Check("through KeePass's real dialogs: the copy opens with its new age key", exported && used.SequenceEqual(
+                new[] { "KeePass.Forms.KeyPromptForm", "KeePass.Forms.KeyCreationForm",
+                    "KeePassagePlugin.Forms.KeyCreationForm" }) &&
+                identityKey.Opens(copy) && PendingKeys.Count == 0);
+            Check("  and the database keeps its password, with no key.age",
+                Save(database) && OpensWithoutAge(path, Password()));
+        }
+
+        /// <summary>Fills in the dialog on top, if it is a new one, and clicks OK.</summary>
+        static void UseDialog(string recipient, List<string> used)
+        {
+            Form form = Application.OpenForms.Cast<Form>()
+                .LastOrDefault(f => f.Visible && f.GetType().Name.StartsWith("Key"));
+            string name = form?.GetType().FullName;
+
+            if (form == null || used.Contains(name))
+            {
+                return;
+            }
+
+            used.Add(name);
+            string okButton = "m_btnOK";
+
+            switch (name)
+            {
+                case "KeePass.Forms.KeyPromptForm":
+                    ((CheckBox)GetField(form, "m_cbPassword")).Checked = true;
+                    ((SecureTextBoxEx)GetField(form, "m_tbPassword")).TextEx = new ProtectedString(true, "p");
+                    break;
+                case "KeePass.Forms.KeyCreationForm":
+                    ((CheckBox)GetField(form, "m_cbExpert")).Checked = true;
+                    ((CheckBox)GetField(form, "m_cbPassword")).Checked = false;
+                    ((CheckBox)GetField(form, "m_cbKeyFile")).Checked = true;
+                    ComboBox comboBox = (ComboBox)GetField(form, "m_cmbKeyFile");
+                    comboBox.SelectedItem = comboBox.Items.Cast<object>().Single(item => item.ToString() == "age");
+                    break;
+                case "KeePassagePlugin.Forms.KeyCreationForm":
+                    ((RadioButton)GetField(form, "recipientsRadioButton")).Checked = true;
+                    form.GetType().GetMethod("AddRecipientLines", AnyMember)
+                        .Invoke(form, new object[] { recipient, null });
+                    okButton = "okButton";
+                    break;
+            }
+
+            ((Button)GetField(form, okButton)).PerformClick();
         }
     }
 }

@@ -5,7 +5,7 @@
 #   powershell -NoProfile -ExecutionPolicy Bypass -File tests\RecoveryTest.ps1
 #
 # The databases are made and opened by the KeePassLib in KeePass.exe, and the keys by the plugin's own code. Needs
-# Windows PowerShell (for .NET Framework), and age and age-plugin-batchpass in AgeDir.
+# Windows PowerShell (for .NET Framework), ssh-keygen, and age, age-keygen and age-plugin-batchpass in AgeDir.
 param(
     [string]$KeePassDir = $env:KeePassDir, # Or else the KeePass that the build downloaded, or the installed one.
     [string]$AgeDir = "$env:ProgramFiles\bin",
@@ -42,10 +42,10 @@ $plugin = [Reflection.Assembly]::LoadFrom((Join-Path $PluginDir 'KeePassagePlugi
 $null = New-Object KeePassagePlugin.KeePassagePluginExt # Its constructor resolves the DLLs that ship with it.
 $null = [Reflection.Assembly]::LoadFrom((Join-Path $PluginDir 'AgeSharp.dll'))
 
-function New-Database([string]$Path, [AgeSharp.IRecipient]$Recipient) {
+function New-Database([string]$Path, [AgeSharp.IRecipient[]]$Recipients) {
     # What KeyCreationForm does when OK is clicked.
     $creator = [Activator]::CreateInstance($plugin.GetType('KeePassagePlugin.KeyCreationFormResultProvider'), $true)
-    $result = $creator.GetType().GetMethod('Create').Invoke($creator, [object[]](, [AgeSharp.IRecipient[]]@($Recipient)))
+    $result = $creator.GetType().GetMethod('Create').Invoke($creator, [object[]](, $Recipients))
     $masterKey = $result.GetType().GetField('MasterKey').GetValue($result)
 
     # What KeePassageProvider.GetKey does with that, and KeePass with what GetKey returns. DirectKey is what tells
@@ -91,31 +91,55 @@ function Test-OpensWithKeyFile([string]$DatabasePath, [string]$KeyFile) {
     finally { $database.Close() }
 }
 
-function Test-Recovery([string]$Name, [AgeSharp.IRecipient]$Recipient, [string[]]$AgeArguments) {
+function Test-Recovery([string]$Name, [AgeSharp.IRecipient[]]$Recipients, [string[][]]$AgeArguments) {
     Write-Host $Name
     $database = Join-Path $folder "$Name.kdbx"
-    New-Database $database $Recipient
+    New-Database $database $Recipients
     Export-KeyDotAge $database "$database.key.age"
 
-    $keyFile = "$database.key"
-    Invoke-Tool age (@('-d') + $AgeArguments + @('-o', $keyFile, "$database.key.age"))
-    Assert-That ((Get-Item $keyFile).Length -eq 32) "age -d $($AgeArguments[0]) gives 32 bytes"
-    Assert-That (Test-OpensWithKeyFile $database $keyFile) 'the database opens with them as a key file'
+    foreach ($arguments in $AgeArguments) {
+        $keyFile = "$database.key"
+        Invoke-Tool age (@('-d') + $arguments + @('-o', $keyFile, "$database.key.age"))
+        Assert-That ((Get-Item $keyFile).Length -eq 32) "age -d $($arguments[0]) gives 32 bytes"
+        Assert-That (Test-OpensWithKeyFile $database $keyFile) 'the database opens with them as a key file'
 
-    $wrongKey = [IO.File]::ReadAllBytes($keyFile)
-    $wrongKey[31] = $wrongKey[31] -bxor 1
-    [IO.File]::WriteAllBytes($keyFile, $wrongKey)
-    Assert-That (-not (Test-OpensWithKeyFile $database $keyFile)) 'and not with one bit of them changed'
+        $wrongKey = [IO.File]::ReadAllBytes($keyFile)
+        $wrongKey[31] = $wrongKey[31] -bxor 1
+        [IO.File]::WriteAllBytes($keyFile, $wrongKey)
+        Assert-That (-not (Test-OpensWithKeyFile $database $keyFile)) 'and not with one bit of them changed'
+        Remove-Item $keyFile
+    }
 }
+
+function Get-Recipient([string]$Text) { return [AgeSharp.Recipients]::ParseOne($Text, $null) }
 
 $folder = Join-Path ([IO.Path]::GetTempPath()) ('KeePassage-' + [Guid]::NewGuid())
 $null = New-Item -ItemType Directory $folder
 
 try {
+    $classic = Join-Path $folder 'classic.txt'
+    $postQuantum = Join-Path $folder 'pq.txt'
+    $ssh = Join-Path $folder 'id_ed25519'
+    $sshRsa = Join-Path $folder 'id_rsa'
+    Invoke-Tool age-keygen @('-pq=false', '-o', $classic)
+    Invoke-Tool age-keygen @('-o', $postQuantum)
+    Invoke-Tool ssh-keygen @('-q', '-t', 'ed25519', '-N', '""', '-f', $ssh)
+    Invoke-Tool ssh-keygen @('-q', '-t', 'rsa', '-N', '""', '-f', $sshRsa)
+    $classicRecipient = Get-Recipient (& age-keygen -y $classic)
+    $postQuantumRecipient = Get-Recipient (& age-keygen -y $postQuantum)
+    $sshRecipient = Get-Recipient ((Get-Content "$ssh.pub") -join '').Trim()
+    $sshRsaRecipient = Get-Recipient ((Get-Content "$sshRsa.pub") -join '').Trim()
+
+    Test-Recovery 'x25519' @($classicRecipient) @(, @('-i', $classic))
+    Test-Recovery 'post-quantum' @($postQuantumRecipient) @(, @('-i', $postQuantum))
+    Test-Recovery 'ssh-ed25519' @($sshRecipient) @(, @('-i', $ssh))
+    Test-Recovery 'ssh-rsa' @($sshRsaRecipient) @(, @('-i', $sshRsa))
+    Test-Recovery 'two recipients, either one' @($classicRecipient, $sshRecipient) @(@('-i', $classic), @('-i', $ssh))
+
     # Typing the passphrase needs a terminal; age-plugin-batchpass takes it from this variable instead.
     $env:AGE_PASSPHRASE = 'test ' + [Guid]::NewGuid()
     $passphrase = New-Object AgeSharp.Passphrase (, $env:AGE_PASSPHRASE.ToCharArray())
-    Test-Recovery 'passphrase' $passphrase @('-j', 'batchpass')
+    Test-Recovery 'passphrase' @($passphrase) @(, @('-j', 'batchpass'))
 }
 finally {
     Remove-Item Env:\AGE_PASSPHRASE -ErrorAction SilentlyContinue
