@@ -30,6 +30,7 @@ namespace DialogTests
             ["create"] = CreatingTests.Recipients,
             ["create-plugin-file"] = CreatingTests.PluginFiles,
             ["create-check"] = CreatingTests.CheckingRecipients,
+            ["create-lockout"] = CreatingTests.Lockout,
             ["create-plugin"] = CreatingTests.Plugins,
             ["passphrase"] = PassphraseTests.Creating,
             ["passphrase-refused"] = PassphraseTests.Refused,

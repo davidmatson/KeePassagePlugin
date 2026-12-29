@@ -29,6 +29,9 @@ plugin then asks for one of:
   - *Add Plugin*: a plugin by its name, like `age -j NAME`, for plugins that work without an identity or a recipient.
 - **A passphrase**, on its own: age can't combine one with recipients. KeePass's own rules for master passwords apply.
 
+If nothing shows that you can open the database yourself, because every recipient was added without its identity or
+wasn't checked, you are warned before the key is created. One identity of yours is enough to avoid that.
+
 The order of the recipients is the order their identities are tried in when opening the database, so put the most
 convenient first.
 

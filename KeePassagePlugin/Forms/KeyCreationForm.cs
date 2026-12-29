@@ -149,6 +149,17 @@ namespace KeePassagePlugin.Forms
                 return null;
             }
 
+            if (!items.Any(i => i.HasIdentity) && !MessageService.AskYesNo("You could be locked out of this " +
+                "database." + MessageService.NewParagraph + "Nothing here shows that you can open it: each recipient " +
+                "was added without its identity, or the check of its identity file was skipped or failed. Unless you " +
+                "have an identity for one of them, nobody can get the database back for you." +
+                MessageService.NewParagraph + "To be sure, choose No, and add your own with Add " +
+                "Recipients from Identity File." + MessageService.NewParagraph + "Create the key anyway?",
+                null, false, MessageBoxIcon.Warning))
+            {
+                return null;
+            }
+
             Cursor = Cursors.WaitCursor;
 
             try

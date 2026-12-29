@@ -137,9 +137,11 @@ namespace SaveTests
             PwDatabase database = Open(path, Password());
             AgeKey identityKey = new AgeKey();
             string recipient = identityKey.Identity.Recipient.ToString();
+            string identityFile = PathOf("dialogs") + ".txt";
+            File.WriteAllText(identityFile, identityKey.Identity.ToSecretString() + "\n");
             var used = new List<string>();
             Timer timer = new Timer { Interval = 200 };
-            timer.Tick += (s, e) => UseDialog(recipient, used);
+            timer.Tick += (s, e) => UseDialog(recipient, identityFile, used);
             timer.Start();
             bool exported;
 
@@ -164,7 +166,7 @@ namespace SaveTests
         }
 
         /// <summary>Fills in the dialog on top, if it is a new one, and clicks OK.</summary>
-        static void UseDialog(string recipient, List<string> used)
+        static void UseDialog(string recipient, string identityFile, List<string> used)
         {
             Form form = Application.OpenForms.Cast<Form>()
                 .LastOrDefault(f => f.Visible && f.GetType().Name.StartsWith("Key"));
@@ -193,8 +195,12 @@ namespace SaveTests
                     break;
                 case "KeePassagePlugin.Forms.KeyCreationForm":
                     ((RadioButton)GetField(form, "recipientsRadioButton")).Checked = true;
-                    form.GetType().GetMethod("AddRecipientLines", AnyMember)
+                    object added = form.GetType().GetMethod("AddRecipientLines", AnyMember)
                         .Invoke(form, new object[] { recipient, null });
+                    // Without this, the dialog warns that the user could be locked out.
+                    form.GetType().GetMethod("TryCheck", AnyMember)
+                        .Invoke(form, new[] { ((System.Collections.IEnumerable)added).Cast<object>().Single(),
+                            identityFile });
                     okButton = "okButton";
                     break;
             }

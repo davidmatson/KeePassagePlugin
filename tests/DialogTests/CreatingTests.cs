@@ -136,6 +136,7 @@ namespace DialogTests
         public static void PluginFiles()
         {
             const string prompt = "but not its recipient";
+            const string lockout = "BOX You could be locked out";
             const string mismatch = "didn't open what was encrypted";
             const string invalid = "BOX That isn't a valid recipient";
             string identity = PluginIdentityText("kptest");
@@ -182,8 +183,8 @@ namespace DialogTests
                 Saw(prompt, "Check now"));
 
             key = CreateFrom($"# Recipient: {x}\n{identity}\n", false);
-            Check("the user is warned about another key's recipient", key != null &&
-                items.Count == 1 && Saw("Check now", mismatch));
+            Check("the user is warned about another key's recipient, and again on OK", key != null &&
+                items.Count == 1 && Saw("Check now", mismatch, lockout));
 
             File.WriteAllText(PathOf("plugin.txt"), $"# Recipient: {x}\n{identity}\n");
             items = ItemsAfter(form =>
@@ -194,8 +195,8 @@ namespace DialogTests
             Check("  and it isn't added on No", items.Count == 0 && Saw("Check now", mismatch));
 
             key = CreateFrom($"# Recipient: {KpTestRecipient}\n{identity}\n", true);
-            Check("if the check is skipped, the plugin only encrypts the new key", key != null &&
-                items.SequenceEqual(expected) && Saw("Check now") && FakePlugin.Starts == 1);
+            Check("if the check is skipped, no plugin is started, and OK warns", key == null &&
+                items.SequenceEqual(expected) && Saw("Check now", lockout) && FakePlugin.Starts == 0);
 
             key = Create(1, form =>
             {
@@ -205,7 +206,7 @@ namespace DialogTests
                 AddFile(form, "plugin.txt");
                 items = ItemsOf(form);
             });
-            Check("  adding it again offers the check again", key != null &&
+            Check("  adding it again and checking it then stops the warning", key != null &&
                 items.SequenceEqual(expected) && Saw("Check now", "Check now"));
 
             key = Create(1, form =>
@@ -215,7 +216,7 @@ namespace DialogTests
                 FakePlugin.Mode = null;
             });
             Check("the reason that a check failed is shown", key != null &&
-                Saw("Check now", "no token inserted"));
+                Saw("Check now", "no token inserted", lockout));
 
             key = Create(1, form =>
             {
@@ -224,7 +225,7 @@ namespace DialogTests
                 FakePlugin.Mode = null;
             }, (string)null);
             Check("  and cancelling its PIN isn't a pass", key != null &&
-                Saw("Check now", "PROMPT Enter PIN", "The check was cancelled"));
+                Saw("Check now", "PROMPT Enter PIN", "The check was cancelled", lockout));
 
             File.WriteAllText(PathOf("plugin.txt"), $"{KpTestRecipient}\n{identity}\n{identity}\n");
             items = ItemsAfter(form => AddFile(form, "plugin.txt"), x);
@@ -249,6 +250,7 @@ namespace DialogTests
             const string prompt = "PROMPT Enter one or more recipients";
             const string offer = "Check now that you can open";
             const string mismatch = "didn't open what was encrypted";
+            const string lockout = "BOX You could be locked out";
             string x = RecipientOf("x.txt");
             string other = RecipientOf("other.txt");
             List<string> items = null;
@@ -269,11 +271,11 @@ namespace DialogTests
                 items.SequenceEqual(new[] { x + " (from x.txt)" }) && Saw(prompt, offer) &&
                 key.IdentitySources.Single().Equals(FromFile("x.txt")));
             key = CreateFrom(form => AnswersNo = true, x);
-            Check("on No, it is added as it is", key != null && items.SequenceEqual(new[] { x }) &&
-                Saw(prompt, offer) && key.IdentitySources.Count == 0);
+            Check("on No, it is added as it is, and OK warns", key == null && items.SequenceEqual(new[] { x }) &&
+                Saw(prompt, offer, lockout));
             key = CreateFrom(form => { }, x);
             Check("cancelling the file dialog does the same", key != null && items.SequenceEqual(new[] { x }) &&
-                Saw(prompt, offer));
+                Saw(prompt, offer, lockout));
 
             int offers = 0;
             key = CreateFrom(form =>
@@ -313,7 +315,7 @@ namespace DialogTests
                 AddRecipientsFile(form);
                 AfterBox = null;
             });
-            Check("a recipients file: each recipient is offered once", key != null &&
+            Check("a recipients file: each recipient is offered once, and one that passes is enough", key != null &&
                 items.SequenceEqual(new[] { x, other + " (from other.txt)", KpTestRecipient }) &&
                 Saw(offer, offer, offer) && Seen[0].Contains(x) && Seen[1].Contains(other));
 
@@ -324,7 +326,7 @@ namespace DialogTests
                 CancelsBoxes = false;
             });
             Check("  and Cancel skips the others, but adds them", key != null && items.Count == 3 &&
-                Saw(offer));
+                Saw(offer, lockout));
 
             items = ItemsAfter(form =>
             {
@@ -341,6 +343,36 @@ namespace DialogTests
             });
             Check("  nor does adding it before or after, unchecked",
                 items.SequenceEqual(new[] { x + " (from x.txt)" }));
+        }
+
+        /// <summary>The warning when nothing shows that the user can open the database.</summary>
+        public static void Lockout()
+        {
+            const string lockout = "BOX You could be locked out";
+            string x = RecipientOf("x.txt");
+
+            KeyCreationFormResult key = Create(1, form =>
+            {
+                AddLines(form, x);
+                AnswersNo = true;
+            });
+            Check("with only pasted recipients, the user is warned, and No goes back", key == null && Saw(lockout));
+            key = Create(1, form => AddLines(form, x));
+            Check("  and Yes creates the key", key != null && Saw(lockout));
+            key = Create(1, form =>
+            {
+                AddLines(form, x);
+                AddFile(form, "other.txt");
+            });
+            Check("one identity file is enough", key != null && Saw());
+            key = Create(1, form =>
+            {
+                AddFile(form, "other.txt");
+                AddLines(form, x);
+                ListOf(form).SelectedIndex = 0;
+                ClickControl(form, "removeRecipientButton");
+            });
+            Check("  but not once it is removed", key != null && Saw(lockout));
         }
 
         public static void Plugins()
