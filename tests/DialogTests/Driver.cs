@@ -14,12 +14,15 @@ namespace DialogTests
     static class Driver
     {
         static readonly List<string> seen = new List<string>();
-        static readonly HashSet<IntPtr> handled = new HashSet<IntPtr>();
+        static readonly HashSet<object> handled = new HashSet<object>();
         static int remainingOkClicks;
         static bool isBusy;
 
         /// <summary>The message boxes that the user saw since <see cref="Expect"/>, in order: "BOX ...".</summary>
         public static IReadOnlyList<string> Seen => seen;
+
+        /// <summary>Called once the plugin's dialog is shown.</summary>
+        public static Action<Form> Shown { get; set; }
 
         /// <summary>Called each time before OK is clicked in the plugin's dialog.</summary>
         public static Action<Form> BeforeOk { get; set; }
@@ -48,6 +51,7 @@ namespace DialogTests
             seen.Clear();
             handled.Clear();
             remainingOkClicks = okClicks;
+            Shown = null;
             BeforeOk = null;
         }
 
@@ -99,6 +103,11 @@ namespace DialogTests
 
             try
             {
+                if (handled.Add(form))
+                {
+                    Shown?.Invoke(form);
+                }
+
                 if (remainingOkClicks > 0)
                 {
                     remainingOkClicks--;

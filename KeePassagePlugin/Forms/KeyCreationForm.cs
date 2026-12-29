@@ -4,6 +4,7 @@ using KeePass.Resources;
 using KeePass.UI;
 using KeePassLib.Cryptography;
 using KeePassLib.Keys;
+using KeePassLib.Serialization;
 using KeePassLib.Utility;
 using System;
 using System.Windows.Forms;
@@ -13,22 +14,27 @@ namespace KeePassagePlugin.Forms
     public partial class KeyCreationForm : Form
     {
         readonly PwInputControlGroup passphraseInputControlGroup = new PwInputControlGroup();
+        readonly IOConnectionInfo ioInfo;
         readonly IKeyCreationFormResultProvider resultProvider;
         KeyCreationFormResult result;
 
-        internal KeyCreationForm(IKeyCreationFormResultProvider resultProvider)
+        internal KeyCreationForm(IOConnectionInfo ioInfo, IKeyCreationFormResultProvider resultProvider)
         {
+            this.ioInfo = ioInfo;
             this.resultProvider = resultProvider;
 
             InitializeComponent();
 
             SecureTextBoxEx.InitEx(ref passphraseSecureTextBox);
             SecureTextBoxEx.InitEx(ref confirmPasphraseSecureTextBox);
+
+            Text += " - " + ioInfo.Path;
         }
 
-        internal static KeyCreationFormResult ShowDialogTyped(IKeyCreationFormResultProvider resultProvider)
+        internal static KeyCreationFormResult ShowDialogTyped(IOConnectionInfo ioInfo,
+            IKeyCreationFormResultProvider resultProvider)
         {
-            KeyCreationForm form = new KeyCreationForm(resultProvider);
+            KeyCreationForm form = new KeyCreationForm(ioInfo, resultProvider);
             var _ = form.ShowDialog();
             return form.result;
         }

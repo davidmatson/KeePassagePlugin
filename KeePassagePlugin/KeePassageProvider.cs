@@ -24,7 +24,8 @@ namespace KeePassagePlugin
         {
             if (ctx.CreatingNewKey)
             {
-                KeyCreationFormResult result = KeyCreationForm.ShowDialogTyped(new KeyCreationFormResultProvider());
+                KeyCreationFormResult result = KeyCreationForm.ShowDialogTyped(ctx.DatabaseIOInfo,
+                    new KeyCreationFormResultProvider());
 
                 if (result == null)
                 {

@@ -21,7 +21,7 @@ namespace DialogTests
         /// <summary>The folder for the test's files.</summary>
         public static string Folder { get; set; }
 
-        /// <summary>The database that is supposedly being opened. There is no such file.</summary>
+        /// <summary>The database that is supposedly being opened or created. There is no such file.</summary>
         static IOConnectionInfo Database => IOConnectionInfo.FromPath(Path.Combine(Folder, "test.kdbx"));
 
         static void SetPassphrase(Form form, string field, string text)
@@ -42,7 +42,7 @@ namespace DialogTests
                 SetPassphrase(form, "passphraseSecureTextBox", next);
                 SetPassphrase(form, "confirmPasphraseSecureTextBox", next);
             };
-            return KeyCreationForm.ShowDialogTyped(new KeyCreationFormResultProvider());
+            return KeyCreationForm.ShowDialogTyped(Database, new KeyCreationFormResultProvider());
         }
 
         /// <summary>Tries passphrases, in turn, in the dialog that opens a database with one.</summary>
@@ -68,6 +68,15 @@ namespace DialogTests
             damaged[damaged.Length - 1] ^= 1;
             Check("  a damaged key.age isn't called an incorrect passphrase",
                 !OpensWith(damaged, key.MasterKey, passphrase) && Seen.Count == 1 && !Seen[0].Contains("incorrect"));
+        }
+
+        public static void Title()
+        {
+            string title = null;
+            Expect(0);
+            Shown = form => title = form.Text;
+            KeyCreationForm.ShowDialogTyped(Database, new KeyCreationFormResultProvider());
+            Check("the dialog that creates a key shows the database's path", title.EndsWith(" - " + Database.Path));
         }
     }
 }
