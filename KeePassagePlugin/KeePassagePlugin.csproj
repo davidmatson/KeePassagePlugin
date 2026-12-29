@@ -65,11 +65,26 @@
   </Target>
 
   <!-- Every Release build makes bin\package\KeePassage, the folder that goes in KeePass's Plugins folder, and
-       bin\KeePassage.zip, which holds that folder. They have only the plugin and the DLLs it knows it ships. -->
+       bin\KeePassage.zip, which holds that folder. They have only the plugin, the DLLs it knows it ships, and
+       their licenses. -->
   <Target Name="PackagePlugin" AfterTargets="Build" Condition="'$(Configuration)' == 'Release'"
           DependsOnTargets="SetPackagePaths;RecordShippedAssemblies">
+    <PropertyGroup>
+      <ThirdPartyNotices>$([System.IO.File]::ReadAllText('$(MSBuildProjectDirectory)\ThirdPartyNotices.txt'))</ThirdPartyNotices>
+    </PropertyGroup>
+    <ItemGroup>
+      <LicenseFile Include="$(MSBuildProjectDirectory)\..\LICENSE" PackageName="KeePassage.txt" />
+      <LicenseFile Include="$(MSBuildProjectDirectory)\ThirdPartyNotices.txt" PackageName="ThirdPartyNotices.txt" />
+      <LicenseFile Include="$(MSBuildProjectDirectory)\..\AgeSharpNetStandard\LICENSE" PackageName="AgeSharp.txt" />
+      <!-- The newest of .NET's notices, which are for all of .NET rather than for one package. -->
+      <LicenseFile Include="@(ReferenceCopyLocalPaths->'$(NuGetPackageRoot)%(NuGetPackageId)\%(NuGetPackageVersion)\THIRD-PARTY-NOTICES.TXT')"
+                   Condition="'%(ReferenceCopyLocalPaths.NuGetPackageId)' == 'Microsoft.Bcl.Cryptography'" PackageName="DotNet.txt" />
+    </ItemGroup>
+    <Error Condition="!$(ThirdPartyNotices.Contains('%(ShippedAssembly.Filename).dll'))"
+           Text="ThirdPartyNotices.txt doesn't name %(ShippedAssembly.Filename).dll, which is in the package." />
     <RemoveDir Directories="$(PackageRoot)" />
     <Copy SourceFiles="@(IntermediateAssembly->'%(FullPath)');@(ShippedAssembly)" DestinationFolder="$(PackageDir)" />
+    <Copy SourceFiles="@(LicenseFile)" DestinationFiles="@(LicenseFile->'$(PackageDir)Licenses\%(PackageName)')" />
     <ZipDirectory SourceDirectory="$(PackageRoot)" DestinationFile="$(PackageZip)" Overwrite="true" />
     <Message Importance="high" Text="Packaged $(PackageDir) and $(PackageZip)" />
   </Target>
@@ -90,11 +105,11 @@
     <Error Condition="Exists('$(InstallKeePassDir)\Plugins\KeePassagePlugin.dll')"
            Text="KeePass would load the plugin twice. First remove $(InstallKeePassDir)\Plugins\KeePassagePlugin.dll and the DLLs installed with it." />
     <ItemGroup>
-      <PackageFile Include="$(PackageDir)*" />
+      <PackageFile Include="$(PackageDir)**" />
       <StaleFile Include="$(InstallDir)*.dll" Exclude="@(PackageFile->'$(InstallDir)%(Filename)%(Extension)')" />
     </ItemGroup>
     <!-- Fails if KeePass is running with the plugin loaded. -->
-    <Copy SourceFiles="@(PackageFile)" DestinationFolder="$(InstallDir)" Retries="0" />
+    <Copy SourceFiles="@(PackageFile)" DestinationFiles="@(PackageFile->'$(InstallDir)%(RecursiveDir)%(Filename)%(Extension)')" Retries="0" />
     <Delete Files="@(StaleFile)" />
     <Message Importance="high" Text="Installed $(InstallDir). Restart KeePass to load it." />
   </Target>

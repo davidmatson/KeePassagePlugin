@@ -10,7 +10,7 @@ to be installed: the build downloads its official portable version into `.keepas
 
 A Release build also makes, in `KeePassagePlugin\bin`:
 
-- `package\KeePassage`: the plugin and the DLLs it needs.
+- `package\KeePassage`: the plugin, the DLLs it needs, and their licenses.
 - `KeePassage.zip`: the same folder, zipped.
 
 To build against an installed KeePass instead of downloading one, add `-p:KeePassDir="C:\Program Files\KeePass"`, or set

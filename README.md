@@ -73,4 +73,4 @@ See [Building KeePassage](docs/Building.md).
 
 ## License
 
-[MIT](LICENSE). The libraries that it comes with have licenses of their own.
+[MIT](LICENSE). The libraries that it comes with have [licenses of their own](KeePassagePlugin/ThirdPartyNotices.txt).
