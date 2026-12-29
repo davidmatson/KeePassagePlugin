@@ -1,0 +1,50 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 20
+
+    # Beside the version, the SHA-256 that GitHub shows for the file of that release.
+    env:
+      AGE_VERSION: "1.4.0"
+      AGE_SHA256: "127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f"
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          submodules: true
+          persist-credentials: false
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+
+      # For RecoveryTest.ps1.
+      - name: Install age
+        shell: pwsh
+        run: |
+          $url = "https://github.com/FiloSottile/age/releases/download/v$env:AGE_VERSION/age-v$env:AGE_VERSION-windows-amd64.zip"
+          Invoke-WebRequest $url -MaximumRetryCount 5 -RetryIntervalSec 5 -OutFile "$env:RUNNER_TEMP\age.zip"
+          if ((Get-FileHash "$env:RUNNER_TEMP\age.zip").Hash -ne $env:AGE_SHA256) { throw "age.zip has another SHA-256 than expected" }
+          Expand-Archive "$env:RUNNER_TEMP\age.zip" -DestinationPath "$env:RUNNER_TEMP"
+
+      - name: Build and test
+        shell: powershell
+        run: .\tests\RunTests.ps1 -AgeDir "$env:RUNNER_TEMP\age" -NoFileTransactions
+
+      - name: Keep the package
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: KeePassage
+          path: KeePassagePlugin/bin/KeePassage.zip
+          if-no-files-found: error
